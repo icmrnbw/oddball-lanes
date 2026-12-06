@@ -1,0 +1,1188 @@
+class_name Battle
+extends Control
+## The match: snake draft from a shared pool, three lanes, auto-battle.
+## Ported from the HTML prototype (index.html) with the same rules, roles and
+## juice (hitstop, screen shake, dust, sparks), plus upgrade levels and bots.
+
+signal finished(result: String, info: Dictionary)
+
+const C_INK := Color("#1d1a2b")
+const C_YOU := Color("#3aa8ff")
+const C_RIV := Color("#ff4d6a")
+const C_GOLD := Color("#ffc93c")
+const C_CREAM := Color("#fff6e3")
+
+const U := {
+	"golem": {"hp": 280, "dmg": 14, "rate": 1.1, "range": 20, "spd": 26, "size": 1.3, "perk": "scald"},
+	"frog": {"hp": 130, "dmg": 19, "rate": 0.55, "range": 18, "spd": 62, "size": 1.0, "perk": "steal"},
+	"owl": {"hp": 80, "dmg": 32, "rate": 1.6, "range": 210, "spd": 24, "size": 1.0, "perk": "pierce"},
+	"tort": {"hp": 150, "dmg": 18, "rate": 2.0, "range": 150, "splash": 38, "spd": 14, "size": 1.2, "perk": "wide"},
+	"witch": {"hp": 95, "heal": 26, "rate": 1.25, "range": 115, "spd": 26, "size": 1.0, "perk": "heal2"},
+	"bees": {"hp": 150, "dmg": 21, "rate": 0.7, "range": 14, "spd": 78, "size": 0.72, "perk": "five"},
+	"cactus": {"hp": 230, "dmg": 30, "rate": 1.0, "range": 32, "spd": 0, "size": 1.15, "perk": "scald"},
+	"moth": {"hp": 100, "dmg": 10, "rate": 1.0, "range": 100, "spd": 34, "size": 1.0, "perk": "curse2"},
+}
+const TXT := {
+	"golem": ["Танк со щитом. На 3 ур. бьёт током атакующих.", "Shield tank. Lv3 shocks attackers."],
+	"frog": ["Мечник на роликах. На 3 ур. лечится ударами.", "Skating swordsman. Lv3 heals as it hits."],
+	"owl": ["Снайпер заднего ряда. На 3 ур. пробивает двоих.", "Back-row sniper. Lv3 pierces two."],
+	"tort": ["Звуковой удар по площади. На 3 ур. громче и шире.", "Sound blast hits an area. Lv3 louder, wider."],
+	"witch": ["Лечит самого слабого. Повторы слабеют.", "Heals the weakest. Repeats fade."],
+	"bees": ["Трое зомби. На 3 ур. их пятеро.", "Three zombies. Lv3 is five."],
+	"cactus": ["Не двигается. Бьёт всех, кто подошёл.", "Never moves. Punches what comes close."],
+	"moth": ["Слизь замедляет атаки. На 3 ур. бьёт двоих.", "Goo slows attacks. Lv3 hits two."],
+}
+const NAME_EN := {"golem": "Riot Cop", "frog": "Ronin-2000", "owl": "Wasteland Gunner", "tort": "Amp Punk", "witch": "Crystal Guru", "bees": "Zombie Bullies", "cactus": "Vending Bot", "moth": "Mad Scientist"}
+const T := {
+	"clover": {"own": true, "ru": "Клевер", "en": "Lucky Clover", "tru": "Щит линии: +30% здоровья.", "ten": "Shield your lane: +30% HP."},
+	"sauce": {"own": true, "ru": "Острый соус", "en": "Hot Sauce", "tru": "Твоя линия бьёт на 35% быстрее.", "ten": "Your lane attacks 35% faster."},
+	"jar": {"own": false, "ru": "Банка молний", "en": "Thunder Jar", "tru": "Лучший боец соперника в линии теряет уровень.", "ten": "Rival's best in a lane drops a level."},
+}
+const LV := [0.0, 1.0, 2.2, 5.0]
+const ROW := {"bees": 0, "frog": 0, "golem": 0, "cactus": 0, "owl": 1, "tort": 2, "witch": 2, "moth": 2}
+const KEEP := {"owl": 150, "tort": 115, "moth": 85, "witch": 70}
+
+static func unit_name(id: String) -> String:
+	return Critters.NAME[id] if Save.lang() == "ru" else NAME_EN[id]
+
+static func unit_text(id: String) -> String:
+	return TXT[id][0] if Save.lang() == "ru" else TXT[id][1]
+
+static func trick_name(id: String) -> String:
+	return T[id][Save.lang()]
+
+static func trick_text(id: String) -> String:
+	return T[id]["tru" if Save.lang() == "ru" else "ten"]
+
+var opp: Dictionary = {}
+var G: Dictionary = {}
+var W := 360.0
+var H := 560.0
+var S := 1.0
+var _gen := 0
+var _acc := 0.0
+var _time := 0.0
+
+# nodes
+var board_wrap: Control
+var world: Node2D
+var under_fx: FxLayer
+var units_layer: Node2D
+var over_fx: FxLayer
+var board_bg: BoardBg
+var banner: Label
+var prompt_lbl: Label
+var speed_btn: Button
+var pool_grid: GridContainer
+var hud_round: Label
+var hud_phase: Label
+var hearts_p: HBoxContainer
+var hearts_b: HBoxContainer
+var pause_layer: Control
+var plan_views: Array = []
+
+func rnd(a: float, b: float) -> float:
+	return a + randf() * (b - a)
+
+func L(ru: String, en: String) -> String:
+	return Save.L(ru, en)
+
+# ======================================================================
+# setup
+# ======================================================================
+func setup(opponent: Dictionary) -> void:
+	opp = opponent
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_ui()
+	await get_tree().process_frame
+	new_game()
+
+func _build_ui() -> void:
+	var root := UI.vbox(10)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(UI.margin(root, 16, 16, 16, 16))
+	(root.get_parent() as Control).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# HUD
+	var hud := UI.hbox(8)
+	var left := UI.vbox(2)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_child(UI.label(Save.d.name, 26, Color("#1557b8"), UI.title_font()))
+	hearts_p = UI.hbox(3)
+	left.add_child(hearts_p)
+	hud.add_child(left)
+	var mid := UI.vbox(0)
+	hud_round = UI.title("", 34, C_INK)
+	hud_phase = UI.label("", 22, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+	mid.add_child(hud_round); mid.add_child(hud_phase)
+	hud.add_child(mid)
+	var right := UI.vbox(2)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var on := UI.label(opp.get("name", "Rival"), 26, Color("#b3122f"), UI.title_font(), HORIZONTAL_ALIGNMENT_RIGHT)
+	right.add_child(on)
+	hearts_b = UI.hbox(3)
+	hearts_b.alignment = BoxContainer.ALIGNMENT_END
+	right.add_child(hearts_b)
+	hud.add_child(right)
+	var pb := UI.button("", Color("#f2efe6"), 20, 64)
+	pb.custom_minimum_size = Vector2(64, 64)
+	var pic := UI.Icon.new(); pic.kind = "pause"; pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pb.add_child(pic)
+	pb.pressed.connect(_toggle_pause)
+	hud.add_child(pb)
+	root.add_child(hud)
+	# board
+	board_wrap = Control.new()
+	board_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	board_wrap.clip_contents = true
+	board_wrap.custom_minimum_size = Vector2(0, 420)
+	root.add_child(board_wrap)
+	world = Node2D.new()
+	board_wrap.add_child(world)
+	board_bg = BoardBg.new(); board_bg.game = self
+	world.add_child(board_bg)
+	under_fx = FxLayer.new(); under_fx.game = self; under_fx.under = true
+	world.add_child(under_fx)
+	units_layer = Node2D.new()
+	units_layer.y_sort_enabled = true
+	world.add_child(units_layer)
+	over_fx = FxLayer.new(); over_fx.game = self; over_fx.under = false
+	world.add_child(over_fx)
+	var frame := Panel.new()
+	var fs := StyleBoxFlat.new()
+	fs.draw_center = false
+	fs.border_color = Color("#3a1a0b"); fs.set_border_width_all(5); fs.set_corner_radius_all(22)
+	frame.add_theme_stylebox_override("panel", fs)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board_wrap.add_child(frame)
+	banner = UI.outlined("", 76)
+	banner.set_anchors_preset(Control.PRESET_CENTER)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.modulate.a = 0
+	board_wrap.add_child(banner)
+	board_wrap.gui_input.connect(_board_input)
+	board_wrap.resized.connect(_resize)
+	# tray
+	var tray := UI.vbox(8)
+	var pr := UI.hbox(12)
+	pr.alignment = BoxContainer.ALIGNMENT_CENTER
+	prompt_lbl = UI.label("", 28, UI.BROWN, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+	pr.add_child(prompt_lbl)
+	speed_btn = UI.button("1x", Color("#f2efe6"), 24, 52)
+	speed_btn.custom_minimum_size = Vector2(110, 52)
+	speed_btn.pressed.connect(func():
+		G.speed = 2 if G.speed == 1 else 1
+		speed_btn.text = L("Скорость", "Speed") + " %dx" % G.speed
+		Save.set_setting("speed", G.speed))
+	pr.add_child(speed_btn)
+	tray.add_child(pr)
+	pool_grid = GridContainer.new()
+	pool_grid.columns = 3
+	pool_grid.add_theme_constant_override("h_separation", 10)
+	pool_grid.add_theme_constant_override("v_separation", 12)
+	pool_grid.custom_minimum_size = Vector2(0, 330)
+	tray.add_child(pool_grid)
+	root.add_child(tray)
+
+func _resize() -> void:
+	W = board_wrap.size.x
+	H = board_wrap.size.y
+	S = minf(W / 360.0, H / 560.0)
+	if G.has("phase") and G.phase != "battle":
+		_rebuild_plan()
+
+# ======================================================================
+# game state
+# ======================================================================
+func new_game() -> void:
+	_gen += 1
+	G = {"round": 1, "hearts": {"p": 4, "b": 4}, "lanes": [], "phase": "draft", "pool": [], "order": [], "turn": 0, "sel": -1,
+		"lastLoser": "p" if randf() < 0.5 else "b", "units": [], "fx": [], "t": 0.0, "slow": 0.0, "shake": 0.0, "shakeA": 0.0, "stop": 0.0,
+		"speed": int(Save.setting("speed")), "over": false, "first": true, "result": [null, null, null], "ended": false, "surge": false,
+		"stats": {"kills": 0, "lanes": 0, "fuses": 0, "tricks": 0, "sweeps": 0}}
+	for i in 3:
+		G.lanes.append({"p": [], "b": [], "buf": {"p": {"sh": 0.0, "ha": 0.0}, "b": {"sh": 0.0, "ha": 0.0}}})
+	speed_btn.text = L("Скорость", "Speed") + " %dx" % G.speed
+	_resize()
+	start_draft()
+
+func card_ids() -> Array:
+	# the shared pool draws from the player's unlocked characters
+	return Save.unlocked()
+
+func start_draft() -> void:
+	G.phase = "draft"
+	_clear_units()
+	G.fx = []
+	var Lo: String = G.lastLoser
+	var Wi := "b" if Lo == "p" else "p"
+	var surge: bool = not G.first and G.hearts[Lo] <= G.hearts[Wi] - 2
+	var n := 6 if (G.first or surge) else 5
+	if G.first: G.order = [Lo, Wi, Lo, Wi, Lo, Wi]
+	elif surge: G.order = [Lo, Wi, Lo, Wi, Lo, Lo]
+	else: G.order = [Lo, Wi, Lo, Wi, Lo]
+	G.surge = surge
+	G.first = false
+	G.pool = []
+	var weights := {"golem": 1.0, "frog": 1.0, "owl": 1.0, "tort": 1.0, "witch": 0.9, "bees": 1.0, "cactus": 0.8, "moth": 0.9}
+	var avail := {}
+	for id in card_ids(): avail[id] = weights[id]
+	for i in n:
+		if randf() < 0.24:
+			G.pool.append({"kind": "t", "id": _pick_w({"clover": 1.0, "sauce": 1.0, "jar": 1.1}), "lv": 1, "taken": ""})
+		else:
+			G.pool.append({"kind": "u", "id": _pick_w(avail), "lv": 2 if (G.round >= 5 and randf() < 0.22) else 1, "taken": ""})
+	G.turn = 0
+	G.sel = -1
+	_render_pool()
+	_render_hud()
+	_rebuild_plan()
+	next_turn()
+
+func _pick_w(o: Dictionary) -> String:
+	var s := 0.0
+	for k in o: s += o[k]
+	var r := randf() * s
+	for k in o:
+		r -= o[k]
+		if r <= 0: return k
+	return o.keys()[0]
+
+func next_turn() -> void:
+	if G.turn >= G.order.size():
+		_set_prompt(L("В бой!", "Brawl!"), true)
+		_later(0.65, start_battle)
+		return
+	var who: String = G.order[G.turn]
+	if who == "p":
+		var surge_txt := L("Рывок! Твой выбор", "Surge! Your pick") if (G.surge and G.order[G.turn] == G.lastLoser) else L("Твой выбор", "Your pick")
+		_set_prompt(surge_txt, true)
+	else:
+		_set_prompt(L("Соперник выбирает…", "Rival is choosing…"), false)
+		bot_turn()
+
+func _set_prompt(t: String, tag: bool) -> void:
+	prompt_lbl.text = t
+	prompt_lbl.add_theme_color_override("font_color", C_INK if tag else UI.BROWN)
+
+func _later(sec: float, fn: Callable) -> void:
+	var g := _gen
+	await get_tree().create_timer(sec, false).timeout
+	if g == _gen and is_inside_tree():
+		fn.call()
+
+# ---------------- placement rules ----------------
+func can_place(side: String, card: Dictionary, li: int) -> bool:
+	var lane: Dictionary = G.lanes[li]
+	if card.kind == "t":
+		if T[card.id].own: return lane[side].size() > 0
+		return lane["b" if side == "p" else "p"].size() > 0
+	for u in lane[side]:
+		if u.id == card.id: return u.lv < 3
+	return lane[side].size() < 4
+
+func lane_x(li: int) -> float:
+	return (li + 0.5) * W / 3.0
+
+func place(side: String, card: Dictionary, li: int) -> void:
+	var lane: Dictionary = G.lanes[li]
+	var cx := lane_x(li)
+	var cy := H * 0.86 if side == "p" else H * 0.14
+	Sfx.play("place")
+	if card.kind == "t":
+		var t: String = card.id
+		if side == "p": G.stats.tricks += 1
+		if t == "clover": lane.buf[side].sh += 0.3
+		elif t == "sauce": lane.buf[side].ha += 0.35
+		else:
+			var o := "b" if side == "p" else "p"
+			var arr: Array = lane[o]
+			var best = null
+			for u in arr:
+				if best == null or u.lv > best.lv: best = u
+			if best != null:
+				best.lv -= 1
+				if best.lv < 1: arr.erase(best)
+				burst(cx, H * 0.14 if side == "p" else H * 0.86, C_GOLD, 18)
+				G.shake = 0.3; G.shakeA = 6.0
+				Sfx.play("zap")
+		ring(cx, cy, C_GOLD if t == "jar" else Color("#9dff8a"))
+		_rebuild_plan()
+		return
+	var m = null
+	for u in lane[side]:
+		if u.id == card.id: m = u
+	if m != null:
+		m.lv = mini(3, m.lv + card.lv)
+		ring(cx, cy, C_GOLD)
+		text_fx(cx, cy - 30 * S, "Lv%d!" % m.lv, C_GOLD)
+		Sfx.play("fuse")
+		if side == "p":
+			G.stats.fuses += 1
+			if m.lv == 3: Save.quest_event("fuse3")
+		_rebuild_plan({"lane": li, "side": side, "id": card.id})
+		return
+	lane[side].append({"id": card.id, "lv": card.lv})
+	ring(cx, cy, C_YOU if side == "p" else C_RIV)
+	_rebuild_plan()
+
+func lane_pow(side: String, li: int) -> float:
+	var l: Dictionary = G.lanes[li]
+	var s := 0.0
+	for u in l[side]: s += LV[u.lv] * _lvl_mult(side, u.id)
+	return s * (1.0 + l.buf[side].sh * 0.8 + l.buf[side].ha * 0.8)
+
+func _lvl_mult(side: String, id: String) -> float:
+	var lvl := Save.unit_level(id) if side == "p" else int(opp.get("levels", {}).get(id, 1))
+	return Save.level_mult(lvl)
+
+# ---------------- player input ----------------
+func card_click(i: int) -> void:
+	if G.phase != "draft" or G.order[G.turn] != "p": return
+	var c: Dictionary = G.pool[i]
+	if c.taken != "": return
+	var legal := false
+	for li in 3:
+		if can_place("p", c, li): legal = true
+	if not legal:
+		_set_prompt(L("Ни одна линия не подходит", "No lane can take that one"), true)
+		return
+	G.sel = -1 if G.sel == i else i
+	Sfx.play("pick")
+	_render_pool()
+	if G.sel != -1:
+		var enemy: bool = c.kind == "t" and not T[c.id].own
+		_set_prompt(L("Выбери линию соперника", "Tap a rival lane") if enemy else L("Выбери линию на своей половине", "Tap a lane on your half"), true)
+	else:
+		_set_prompt(L("Твой выбор", "Your pick"), true)
+
+func _board_input(e: InputEvent) -> void:
+	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) and not (e is InputEventScreenTouch and e.pressed):
+		return
+	if e is InputEventMouseButton and DisplayServer.is_touchscreen_available():
+		return
+	if G.phase != "draft" or G.sel == -1 or G.order[G.turn] != "p": return
+	var li := clampi(int(floor(e.position.x / (W / 3.0))), 0, 2)
+	var c: Dictionary = G.pool[G.sel]
+	if not can_place("p", c, li):
+		text_fx(lane_x(li), H / 2.0, L("Сюда нельзя", "Not there"), C_CREAM)
+		return
+	place("p", c, li)
+	c.taken = "p"
+	G.sel = -1
+	G.turn += 1
+	_render_pool()
+	next_turn()
+
+# ---------------- bot ----------------
+func bot_choice() -> Dictionary:
+	var best := {}
+	var noise := lerpf(1.1, 0.2, clampf(float(opp.get("skill", 0.5)), 0.0, 1.0))
+	for i in G.pool.size():
+		var c: Dictionary = G.pool[i]
+		if c.taken != "": continue
+		for li in 3:
+			if not can_place("b", c, li): continue
+			var pp := lane_pow("p", li)
+			var bp := lane_pow("b", li)
+			var v := 0.0
+			if c.kind == "t":
+				if c.id == "jar":
+					var top := 0
+					for u in G.lanes[li].p: top = maxi(top, u.lv)
+					v = (LV[top] - LV[top - 1]) * 1.15 + (0.6 if pp > bp else 0.0)
+				else:
+					v = bp * 0.33 + (0.5 if absf(pp - bp) < 1.5 else 0.0)
+			else:
+				var m = null
+				for u in G.lanes[li].b:
+					if u.id == c.id: m = u
+				v = (LV[mini(3, m.lv + c.lv)] - LV[m.lv] + 0.25) if m != null else LV[c.lv]
+				var need := pp - bp
+				v *= 1.0 + clampf(need / (pp + bp + 1.0) * 1.6, -0.4, 1.2)
+				if pp > 0 and bp == 0: v += 1.6
+				if pp == 0 and bp == 0: v += 0.7
+				if c.id == "tort" and G.lanes[li].p.any(func(u): return u.id == "bees"): v += 0.5
+				if c.id == "owl" and G.lanes[li].p.any(func(u): return u.id == "cactus"): v += 0.4
+			v += rnd(0.0, noise)
+			if best.is_empty() or v > best.v: best = {"i": i, "li": li, "v": v}
+	return best
+
+func bot_turn() -> void:
+	var ch := bot_choice()
+	if ch.is_empty():
+		for c in G.pool:
+			if c.taken == "":
+				c.taken = "b"; break
+		G.turn += 1
+		_render_pool()
+		_later(0.3, next_turn)
+		return
+	var free := []
+	for i in G.pool.size():
+		if G.pool[i].taken == "" and i != ch.i: free.append(i)
+	var fake: int = free[randi() % free.size()] if free.size() > 0 else ch.i
+	var g := _gen
+	await get_tree().create_timer(0.35, false).timeout
+	if g != _gen: return
+	_eye(fake)
+	await get_tree().create_timer(0.46, false).timeout
+	if g != _gen: return
+	_eye(ch.i)
+	await get_tree().create_timer(0.56, false).timeout
+	if g != _gen: return
+	_eye(-1)
+	var c: Dictionary = G.pool[ch.i]
+	place("b", c, ch.li)
+	c.taken = "b"
+	G.turn += 1
+	_render_pool()
+	next_turn()
+
+func _eye(i: int) -> void:
+	for k in pool_grid.get_child_count():
+		var card: Card = pool_grid.get_child(k)
+		card.eye = (k == i)
+		card.queue_redraw()
+		card.rotation = -0.035 if k == i else 0.0
+
+# ======================================================================
+# battle
+# ======================================================================
+func slots(li: int, side: String, arr: Array) -> Array:
+	var rows := [[], [], []]
+	for u in arr: rows[ROW[u.id]].append(u)
+	var out := []
+	for ri in 3:
+		var g: Array = rows[ri]
+		for k in g.size():
+			var n := g.size()
+			var x := lane_x(li) + ((float(k) / (n - 1) - 0.5) * W / 5.5 if n > 1 else 0.0)
+			var y0 := (0.7 + ri * 0.1) * H
+			out.append({"u": g[k], "x": x, "y": y0 if side == "p" else H - y0})
+	return out
+
+func start_battle() -> void:
+	G.phase = "battle"
+	G.t = 0.0
+	G.heal_count = {}
+	G.ended = false
+	_clear_units()
+	_render_hud()
+	_render_pool()
+	for li in 3:
+		for side in ["p", "b"]:
+			var lane: Dictionary = G.lanes[li]
+			for sl in slots(li, side, lane[side]):
+				var u: Dictionary = sl.u
+				var d: Dictionary = U[u.id]
+				var m: float = LV[u.lv] * _lvl_mult(side, u.id)
+				var n := (5 if u.lv == 3 else 3) if u.id == "bees" else 1
+				for j in n:
+					var x: float = sl.x + ((j - (n - 1) / 2.0) * 10.0 * S if n > 1 else 0.0)
+					var hp: float = d.hp * m * (1.0 + lane.buf[side].sh) / n
+					var rate: float = d.rate / (1.0 + lane.buf[side].ha)
+					var unit := {"id": u.id, "lv": u.lv, "side": side, "li": li, "x": x, "y": sl.y + (rnd(-6, 6) * S if n > 1 else 0.0),
+						"hp": hp, "max": hp, "dmg": d.get("dmg", 0) * m / n, "heal": d.get("heal", 0) * m, "cd": rnd(0.2, 0.7), "rate": rate,
+						"range": d.range * S, "spd": d.spd * S, "r": 18.0 * S * d.size * (1.0 + 0.12 * (u.lv - 1)), "flash": 0.0, "curse": 0.0,
+						"alive": true, "ph": randf() * 6.0, "aD": minf(0.9, rate * 0.85), "moving": false, "ready": 0.0, "hitT": -99.0, "lastAtk": -99.0, "dustT": 0.0}
+					var v := CritterView.new()
+					v.id = u.id; v.lv = u.lv; v.side = side; v.r = unit.r; v.auto_time = false
+					units_layer.add_child(v)
+					unit.v = v
+					G.units.append(unit)
+	for li in 3:
+		var p: int = G.lanes[li].p.size()
+		var b: int = G.lanes[li].b.size()
+		G.result[li] = "p" if (p > 0 and b == 0) else ("b" if (b > 0 and p == 0) else ("d" if (p == 0 and b == 0) else null))
+		if G.result[li] != null: lane_flag(li)
+	_set_prompt(L("Драка…", "Brawling…"), false)
+	Sfx.play("whoosh")
+
+func _nearest(u: Dictionary, arr: Array) -> Dictionary:
+	var best := {}
+	var bd := 1e9
+	for o in arr:
+		var d := Vector2(u.x - o.x, u.y - o.y).length()
+		if d < bd: bd = d; best = o
+	return best
+
+func _dist(a: Dictionary, b: Dictionary) -> float:
+	return Vector2(a.x - b.x, a.y - b.y).length()
+
+func step(dt: float) -> void:
+	G.t += dt
+	var us: Array = G.units
+	for u in us:
+		if not u.alive: continue
+		u.moving = false
+		u.ready = 0.0
+		u.flash = maxf(0.0, u.flash - dt)
+		u.curse = maxf(0.0, u.curse - dt)
+		u.cd -= dt * (0.6 if u.curse > 0 else 1.0)
+		var foes := us.filter(func(o): return o.alive and o.li == u.li and o.side != u.side)
+		if foes.is_empty(): continue
+		if u.id == "witch":
+			var al := us.filter(func(o): return o.alive and o.side == u.side and o.li == u.li and o.hp < o.max)
+			al.sort_custom(func(a, b): return a.hp / a.max < b.hp / b.max)
+			var in_r := al.filter(func(o): return _dist(o, u) <= u.range)
+			var nf := _nearest(u, foes)
+			if _dist(nf, u) > u.range * 1.05: _move(u, nf, dt)
+			if in_r.size() > 0 and u.cd > 0 and u.cd < u.aD * 0.45: u.ready = 1.0 - u.cd / (u.aD * 0.45)
+			if u.cd <= 0 and in_r.size() > 0:
+				u.cd = u.rate; u.lastAtk = G.t
+				for t in in_r.slice(0, 2 if u.lv == 3 else 1):
+					var key := str(us.find(t))
+					var c: int = G.heal_count.get(key, 0)
+					var h: float = u.heal * pow(0.65, c)
+					G.heal_count[key] = c + 1
+					t.hp = minf(t.max, t.hp + h)
+					G.fx.append({"k": "heal", "x1": u.x, "y1": u.y, "x2": t.x, "y2": t.y, "t": 0.45, "m": 0.45})
+					text_fx(t.x, t.y - t.r, "+%d" % round(h), Color("#9dff8a"))
+			continue
+		var tg := _nearest(u, foes)
+		var d := _dist(tg, u)
+		var keep: float = KEEP.get(u.id, 0) * S
+		if keep > 0 and d < keep and u.spd > 0 and u.cd > u.aD * 0.5:
+			var dx: float = u.x - tg.x
+			var dy: float = u.y - tg.y
+			var dd := maxf(0.001, Vector2(dx, dy).length())
+			var ny: float = u.y + dy / dd * u.spd * 0.55 * dt
+			if ny > u.r * 1.2 and ny < H - u.r * 1.2:
+				u.moving = true
+				u.x += dx / dd * u.spd * 0.3 * dt
+				u.y = ny
+		if d > u.range + tg.r:
+			if u.spd > 0: _move(u, tg, dt)
+			continue
+		if u.cd > 0:
+			if u.cd < u.aD * 0.45: u.ready = 1.0 - u.cd / (u.aD * 0.45)
+			continue
+		u.cd = u.rate; u.lastAtk = G.t
+		var melee: bool = U[u.id].range < 40
+		if melee:
+			hit(u, tg, u.dmg)
+		elif u.id == "tort":
+			var R: float = U.tort.splash * S * (1.6 if u.lv == 3 else 1.0)
+			G.fx.append({"k": "shell", "x1": u.x, "y1": u.y, "x2": tg.x, "y2": tg.y, "t": 0.5, "m": 0.5, "R": R, "src": u, "side": u.side, "li": u.li, "dmg": u.dmg, "done": false})
+		else:
+			var ts := [tg]
+			if u.id == "owl" and u.lv == 3:
+				var rest := foes.filter(func(o): return o != tg)
+				rest.sort_custom(func(a, b): return _dist(a, tg) < _dist(b, tg))
+				if rest.size() > 0: ts.append(rest[0])
+			if u.id == "moth" and u.lv == 3:
+				var rest2 := foes.filter(func(o): return o != tg)
+				if rest2.size() > 0: ts.append(rest2[0])
+			for t in ts:
+				hit(u, t, u.dmg)
+				G.fx.append({"k": "arrow" if u.id == "owl" else "hex", "x1": u.x, "y1": u.y, "x2": t.x, "y2": t.y, "t": 0.22, "m": 0.22})
+				if u.id == "moth": t.curse = 2.5
+			Sfx.play("shot" if u.id == "owl" else "goo")
+	# separation
+	for i in us.size():
+		var a: Dictionary = us[i]
+		if not a.alive: continue
+		for j in range(i + 1, us.size()):
+			var b: Dictionary = us[j]
+			if not b.alive or b.li != a.li: continue
+			var dx: float = b.x - a.x
+			var dy: float = b.y - a.y
+			var dd := maxf(0.001, Vector2(dx, dy).length())
+			var m: float = (a.r + b.r) * 0.9
+			if dd < m:
+				var p := (m - dd) / 2.0
+				var nx := dx / dd
+				var ny := dy / dd
+				if a.spd > 0: a.x -= nx * p; a.y -= ny * p
+				if b.spd > 0: b.x += nx * p; b.y += ny * p
+		var lo: float = a.li * W / 3.0 + a.r + 4
+		var hi: float = (a.li + 1) * W / 3.0 - a.r - 4
+		a.x = clampf(a.x, lo, hi)
+		a.y = clampf(a.y, a.r, H - a.r)
+	# shells landing
+	for f in G.fx.duplicate():
+		if f.k == "shell" and not f.done and f.t <= dt:
+			f.done = true
+			for o in us:
+				if o.alive and o.li == f.li and o.side != f.side and Vector2(o.x - f.x2, o.y - f.y2).length() <= f.R:
+					hit(f.src, o, f.dmg)
+			G.fx.append({"k": "boom", "x": f.x2, "y": f.y2, "R": f.R, "t": 0.35, "m": 0.35})
+			G.shake = maxf(G.shake, 0.18); G.shakeA = maxf(G.shakeA, 4.5); G.stop = maxf(G.stop, 0.05)
+			for i in 5: dust(f.x2 + rnd(-f.R, f.R) * 0.7, f.y2 + rnd(-4, 4), f.R * 0.5)
+			Sfx.play("boom")
+	# lane resolution
+	for li in 3:
+		if G.result[li] != null: continue
+		var pa := us.any(func(o): return o.alive and o.li == li and o.side == "p")
+		var ba := us.any(func(o): return o.alive and o.li == li and o.side == "b")
+		if not pa or not ba:
+			G.result[li] = "p" if pa else ("b" if ba else "d")
+			lane_flag(li)
+	if G.t > 30:
+		for li in 3:
+			if G.result[li] == null:
+				var hp := func(s): return us.filter(func(o): return o.alive and o.li == li and o.side == s).reduce(func(acc, o): return acc + o.hp / o.max, 0.0)
+				var a: float = hp.call("p")
+				var b: float = hp.call("b")
+				G.result[li] = "d" if absf(a - b) < 0.05 else ("p" if a > b else "b")
+				lane_flag(li)
+	if not G.ended and G.result.all(func(r): return r != null):
+		G.ended = true
+		G.slow = 0.9
+		_later(1.3, end_round)
+
+func _move(u: Dictionary, t: Dictionary, dt: float) -> void:
+	u.moving = true
+	u.dustT -= dt
+	if u.dustT <= 0:
+		u.dustT = 0.1 if u.id == "frog" else 0.2
+		dust(u.x, u.y + u.r * 0.95, u.r)
+	var dx: float = t.x - u.x
+	var dy: float = t.y - u.y
+	var d := maxf(0.001, Vector2(dx, dy).length())
+	u.x += dx / d * u.spd * dt
+	u.y += dy / d * u.spd * dt
+
+func hit(src: Dictionary, t: Dictionary, dmg: float) -> void:
+	if not t.alive: return
+	t.hp -= dmg
+	t.flash = 0.12
+	t.hitT = G.t
+	var heavy: bool = dmg >= 24 or src.id == "golem" or src.id == "cactus"
+	spark(t.x, t.y - t.r * 0.3, 1.4 if heavy else 1.0, src.id)
+	if heavy:
+		G.shake = maxf(G.shake, 0.14); G.shakeA = maxf(G.shakeA, 6.0 if dmg >= 50 else 3.5); G.stop = maxf(G.stop, 0.055)
+		_haptic(18)
+	Sfx.play("hit_heavy" if heavy else "hit")
+	if src.lv == 3 and src.id == "frog": src.hp = minf(src.max, src.hp + dmg * 0.4)
+	if t.lv == 3 and U[t.id].perk == "scald" and U[src.id].range < 40 and src.alive:
+		src.hp -= dmg * 0.3
+		src.flash = 0.12
+		if src.hp <= 0: kill(src)
+	if dmg >= 6: text_fx(t.x + rnd(-6, 6), t.y - t.r, str(int(round(dmg))), C_CREAM)
+	if t.hp <= 0: kill(t)
+
+func kill(u: Dictionary) -> void:
+	if not u.alive: return
+	u.alive = false
+	u.deadT = G.t
+	G.stop = maxf(G.stop, 0.08); G.shake = maxf(G.shake, 0.12); G.shakeA = maxf(G.shakeA, 3.0)
+	if u.side == "b": G.stats.kills += 1
+	Sfx.play("pop")
+	_haptic(30)
+
+func _haptic(ms: int) -> void:
+	if Save.setting("haptics"):
+		Input.vibrate_handheld(ms)
+
+func spark(x: float, y: float, k: float, id: String) -> void:
+	var col: Color = {"tort": Color("#ffb03a"), "moth": Color("#7dff6a"), "golem": Color("#9ff6ff"), "frog": Color("#ff9cf5")}.get(id, Color("#fff6b0"))
+	G.fx.append({"k": "spark", "x": x, "y": y, "t": 0.22, "m": 0.22, "s": k, "c": col, "a": randf() * TAU})
+	for i in 4:
+		var a := randf() * TAU
+		var v := rnd(60, 130) * k
+		G.fx.append({"k": "bit", "x": x, "y": y, "vx": cos(a) * v, "vy": sin(a) * v - 60, "c": col, "t": 0.35, "m": 0.35, "rot": a})
+
+func dust(x: float, y: float, s: float) -> void:
+	G.fx.append({"k": "dust", "x": x + rnd(-3, 3), "y": y, "t": 0.45, "m": 0.45, "s": s})
+
+func lane_flag(li: int) -> void:
+	G.fx.append({"k": "flag", "li": li, "t": 99.0, "m": 99.0, "res": G.result[li]})
+	if G.result[li] == "p": G.stats.lanes += 1
+
+func ring(x: float, y: float, c: Color) -> void:
+	G.fx.append({"k": "ring", "x": x, "y": y, "c": c, "t": 0.5, "m": 0.5})
+
+func text_fx(x: float, y: float, s: String, c: Color) -> void:
+	G.fx.append({"k": "txt", "x": x, "y": y, "s": s, "c": c, "t": 0.8, "m": 0.8})
+
+func burst(x: float, y: float, c: Color, n: int) -> void:
+	for i in n:
+		var a := rnd(0, TAU)
+		var v := rnd(40, 140) * S
+		G.fx.append({"k": "bit", "x": x, "y": y, "vx": cos(a) * v, "vy": sin(a) * v, "c": c, "t": rnd(0.4, 0.8), "m": 0.8, "rot": rnd(0, 6)})
+
+func end_round() -> void:
+	var p: int = G.result.count("p")
+	var b: int = G.result.count("b")
+	var msg := ""
+	var sub := ""
+	if p > b:
+		var l := 2 if (b == 0 and p == 3) else 1
+		G.hearts.b -= l
+		G.lastLoser = "b"
+		msg = L("Раунд выигран", "Round won")
+		sub = L("Всухую! Соперник теряет 2 сердца", "Sweep! Rival loses 2 hearts") if l == 2 else L("Соперник теряет сердце", "Rival loses a heart")
+		if l == 2: G.stats.sweeps += 1
+		Sfx.play("round_win")
+	elif b > p:
+		var l := 2 if (p == 0 and b == 3) else 1
+		G.hearts.p -= l
+		G.lastLoser = "p"
+		msg = L("Раунд проигран", "Round lost")
+		sub = L("Всухую! Ты теряешь 2 сердца", "Swept! You lose 2 hearts") if l == 2 else L("Ты теряешь сердце", "You lose a heart")
+		G.shake = 0.6; G.shakeA = 6.0
+		Sfx.play("round_lose")
+	else:
+		msg = L("Ничья", "Draw")
+		sub = L("Сердца целы", "No hearts lost")
+		G.lastLoser = "b" if G.lastLoser == "p" else "p"
+	G.hearts.p = maxi(0, G.hearts.p)
+	G.hearts.b = maxi(0, G.hearts.b)
+	_render_hud()
+	show_banner(msg, sub)
+	_later(2.0, func():
+		if G.hearts.p <= 0 or G.hearts.b <= 0 or G.round >= 14:
+			game_over()
+			return
+		G.round += 1
+		start_draft())
+
+func game_over() -> void:
+	G.over = true
+	G.phase = "over"
+	var res := "draw"
+	if G.hearts.p > G.hearts.b: res = "win"
+	elif G.hearts.p < G.hearts.b: res = "loss"
+	_finish(res)
+
+func _finish(res: String) -> void:
+	_gen += 1
+	Save.quest_event("lanes6", G.stats.lanes)
+	Save.quest_event("kills25", G.stats.kills)
+	Save.quest_event("fuse", G.stats.fuses)
+	Save.quest_event("tricks", G.stats.tricks)
+	if G.stats.sweeps > 0: Save.quest_event("sweep", G.stats.sweeps)
+	Save.d.stats.kills = int(Save.d.stats.kills) + G.stats.kills
+	Save.d.stats.lanes = int(Save.d.stats.lanes) + G.stats.lanes
+	Save.d.stats.fuses = int(Save.d.stats.fuses) + G.stats.fuses
+	Save.d.stats.sweeps = int(Save.d.stats.sweeps) + G.stats.sweeps
+	finished.emit(res, {"rounds": G.round, "hearts": [G.hearts.p, G.hearts.b], "stats": G.stats})
+
+func show_banner(m: String, s: String) -> void:
+	banner.text = m + "\n" + s
+	banner.add_theme_font_size_override("font_size", int(clampf(W * 0.09, 40, 72)))
+	banner.size = Vector2(W, 200)
+	banner.position = Vector2(0, H / 2.0 - 100)
+	banner.pivot_offset = banner.size / 2.0
+	var tw := create_tween()
+	banner.modulate.a = 0
+	banner.scale = Vector2(0.6, 0.6)
+	tw.tween_property(banner, "modulate:a", 1.0, 0.24)
+	tw.parallel().tween_property(banner, "scale", Vector2(1.08, 1.08), 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(banner, "scale", Vector2.ONE, 0.16)
+	tw.tween_interval(0.88)
+	tw.tween_property(banner, "modulate:a", 0.0, 0.32)
+
+# ======================================================================
+# views
+# ======================================================================
+func _clear_units() -> void:
+	for c in units_layer.get_children(): c.queue_free()
+	plan_views.clear()
+	G.units = []
+
+func _rebuild_plan(fuse_at: Dictionary = {}) -> void:
+	if not G.has("phase") or G.phase == "battle": return
+	for c in units_layer.get_children(): c.queue_free()
+	plan_views.clear()
+	for li in 3:
+		for side in ["p", "b"]:
+			var k := 0
+			for sl in slots(li, side, G.lanes[li][side]):
+				var u: Dictionary = sl.u
+				var r: float = 18.0 * S * U[u.id].size * (1.0 + 0.12 * (u.lv - 1)) * (1.6 if u.id == "bees" else 1.0) * 0.95
+				var v := CritterView.new()
+				v.id = u.id; v.lv = u.lv; v.side = side; v.r = r
+				v.position = Vector2(sl.x, sl.y)
+				v.t = k + li + randf()
+				units_layer.add_child(v)
+				if not fuse_at.is_empty() and fuse_at.lane == li and fuse_at.side == side and fuse_at.id == u.id:
+					v.set_meta("fuse_t", 0.0)
+				plan_views.append(v)
+				k += 1
+	# prepare frames for everyone on the board while the draft goes on
+	for li in 3:
+		for side in ["p", "b"]:
+			for u in G.lanes[li][side]:
+				Frames.get_combo(u.id, u.lv, 18.0 * S * U[u.id].size * (1.0 + 0.12 * (u.lv - 1)) * clampf(absf(get_global_transform_with_canvas().get_scale().x), 1.0, 1.5))
+
+func _process(rdt: float) -> void:
+	rdt = minf(0.05, rdt)
+	_time += rdt
+	if G.is_empty(): return
+	if pause_layer != null and pause_layer.visible: return
+	var sx := 0.0
+	var sy := 0.0
+	if G.shake > 0:
+		G.shake -= rdt
+		var A: float = G.shakeA if G.shakeA > 0 else 5.0
+		sx = rnd(-A, A); sy = rnd(-A, A)
+		if G.shake <= 0: G.shakeA = 0.0
+	world.position = Vector2(sx, sy)
+	var fdt: float = rdt
+	if G.phase == "battle":
+		var sp: float = G.speed * (0.3 if G.slow > 0 else 1.0)
+		G.slow = maxf(0.0, G.slow - rdt)
+		if G.stop > 0:
+			G.stop -= rdt
+			sp = 0.0
+		fdt = rdt * sp
+		_acc += rdt * sp
+		while _acc >= 1.0 / 60.0:
+			step(1.0 / 60.0)
+			_acc -= 1.0 / 60.0
+		_update_battle_views()
+	else:
+		for v in plan_views:
+			if not is_instance_valid(v): continue
+			if v.has_meta("fuse_t"):
+				var ft: float = v.get_meta("fuse_t") + rdt
+				v.set_meta("fuse_t", ft)
+				if ft < Critters.DUR.fuse: v.set_anim("fuse", ft / Critters.DUR.fuse)
+				else:
+					v.remove_meta("fuse_t"); v.set_anim("idle")
+			v.t += rdt
+			v.refresh()
+	under_fx.dt = fdt
+	over_fx.dt = fdt
+	under_fx.queue_redraw()
+	over_fx.queue_redraw()
+	board_bg.queue_redraw()
+
+func _update_battle_views() -> void:
+	for u in G.units:
+		var v: CritterView = u.v
+		if not is_instance_valid(v): continue
+		var anim := "idle"
+		var p := 0.0
+		if not u.alive:
+			var q: float = (G.t - u.deadT) / 1.0
+			if q > 1.0:
+				v.visible = false
+				continue
+			anim = "death"; p = q
+		elif G.t - u.hitT < 0.4:
+			anim = "hit"; p = (G.t - u.hitT) / 0.4
+		elif G.t - u.lastAtk < u.aD * 0.55:
+			anim = "attack"; p = 0.42 + (G.t - u.lastAtk) / (u.aD * 0.55) * 0.58
+		elif u.ready > 0:
+			anim = "attack"; p = 0.42 * u.ready
+		elif u.moving:
+			anim = "walk"
+		v.position = Vector2(u.x, u.y)
+		v.t = _time + u.ph
+		v.set_anim(anim, minf(1.0, p))
+		v.refresh()
+
+# ---------------- HUD / pool ----------------
+func _render_hud() -> void:
+	hud_round.text = L("Раунд %d", "Round %d") % G.round
+	hud_phase.text = L("Драка", "Brawl") if G.phase == "battle" else (L("Выбор · Рывок", "Draft · Surge") if G.surge else L("Выбор", "Draft"))
+	for hb in [hearts_p, hearts_b]:
+		for c in hb.get_children(): c.queue_free()
+	for i in 4:
+		for pair in [[hearts_p, "p", C_YOU], [hearts_b, "b", C_RIV]]:
+			var ic := UI.Icon.new()
+			ic.kind = "heart" if i < G.hearts[pair[1]] else "heart_off"
+			ic.col = pair[2]
+			ic.custom_minimum_size = Vector2(30, 30)
+			pair[0].add_child(ic)
+
+func _render_pool() -> void:
+	for c in pool_grid.get_children(): c.queue_free()
+	if G.phase == "battle":
+		return
+	for i in G.pool.size():
+		var c: Dictionary = G.pool[i]
+		var card := Card.new()
+		card.data = c
+		card.sel = G.sel == i
+		card.custom_minimum_size = Vector2(0, 150)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var idx: int = i
+		card.pressed.connect(func(): card_click(idx))
+		pool_grid.add_child(card)
+
+func _toggle_pause() -> void:
+	if pause_layer == null:
+		pause_layer = ColorRect.new()
+		(pause_layer as ColorRect).color = Color(0.1, 0.05, 0.02, 0.6)
+		pause_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var center := CenterContainer.new()
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pause_layer.add_child(center)
+		var pnl := UI.panel()
+		pnl.custom_minimum_size = Vector2(480, 0)
+		var v := UI.vbox(16)
+		v.add_child(UI.title(L("Пауза", "Paused"), 56))
+		var res := UI.button(L("Продолжить", "Resume"))
+		res.pressed.connect(_toggle_pause)
+		v.add_child(res)
+		var give := UI.button(L("Сдаться", "Surrender"), Color("#ff8a8a"))
+		give.pressed.connect(func():
+			pause_layer.visible = false
+			get_tree().paused = false
+			_finish("loss"))
+		v.add_child(give)
+		pnl.add_child(v)
+		center.add_child(pnl)
+		pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(pause_layer)
+		pause_layer.visible = false
+	pause_layer.visible = not pause_layer.visible
+	get_tree().paused = pause_layer.visible
+
+# ======================================================================
+# drawing layers
+# ======================================================================
+class BoardBg extends Node2D:
+	var game
+	func _draw() -> void:
+		var g = game
+		var W: float = g.W
+		var H: float = g.H
+		var felt := Color(Save.ARENAS[Save.arena_index()].felt)
+		draw_rect(Rect2(0, 0, W, H), felt.darkened(0.12))
+		for li in 3:
+			var x0 := li * W / 3.0
+			draw_rect(Rect2(x0 + 4, 6, W / 3.0 - 8, H - 12), felt.lightened(0.08) if li % 2 == 1 else felt)
+			_dashed_rect(Rect2(x0 + 8, 10, W / 3.0 - 16, H - 20), Color(1, 0.965, 0.89, 0.18))
+		draw_rect(Rect2(0, 0, W, H * 0.24), Color(1, 0.3, 0.42, 0.16))
+		draw_rect(Rect2(0, H * 0.76, W, H * 0.24), Color(0.23, 0.66, 1, 0.16))
+		draw_line(Vector2(0, H / 2), Vector2(W, H / 2), Color(1, 0.965, 0.89, 0.35), 2)
+		if g.G.is_empty(): return
+		var G: Dictionary = g.G
+		if G.phase == "draft" and G.sel != -1:
+			var card: Dictionary = G.pool[G.sel]
+			var pulse: float = 0.25 + 0.15 * sin(g._time * 6.0)
+			for li in 3:
+				if g.can_place("p", card, li):
+					var enemy: bool = card.kind == "t" and not Battle.T[card.id].own
+					draw_rect(Rect2(li * W / 3.0 + 6, 8 if enemy else H * 0.5, W / 3.0 - 12, H * 0.5 - 8), Color(1, 0.79, 0.24, pulse))
+		if G.phase != "battle":
+			var f := UI.title_font()
+			for li in 3:
+				for side in ["p", "b"]:
+					var b: Dictionary = G.lanes[li].buf[side]
+					if b.sh > 0 or b.ha > 0:
+						var s := ""
+						if b.sh > 0: s += g.L("Щит", "Shield") + " +%d%% " % round(b.sh * 100)
+						if b.ha > 0: s += g.L("Быстрее", "Fast") + " %d%%" % round(b.ha * 100)
+						_text(f, s, Vector2(g.lane_x(li), H * 0.74 if side == "p" else H * 0.27), 20, Color("#fff6e3"))
+			for li in 3:
+				var p: float = g.lane_pow("p", li)
+				var bb: float = g.lane_pow("b", li)
+				var x: float = g.lane_x(li)
+				draw_style_box(_pill_box(), Rect2(x - 62, H / 2 - 22, 124, 44))
+				_text(f, "%.1f" % p, Vector2(x - 30, H / 2 + 9), 24, Color("#3aa8ff"))
+				_text(f, "·", Vector2(x, H / 2 + 9), 24, Color("#fff6e3"))
+				_text(f, "%.1f" % bb, Vector2(x + 30, H / 2 + 9), 24, Color("#ff4d6a"))
+	var _pb: StyleBoxFlat
+	func _pill_box() -> StyleBoxFlat:
+		if _pb == null:
+			_pb = StyleBoxFlat.new()
+			_pb.bg_color = Color(0.16, 0.07, 0.03, 0.78)
+			_pb.set_corner_radius_all(14)
+		return _pb
+	func _text(f: Font, s: String, pos: Vector2, sz: int, col: Color) -> void:
+		var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+		draw_string(f, pos - Vector2(w / 2, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
+	func _dashed_rect(r: Rect2, c: Color) -> void:
+		var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
+		for i in 4:
+			draw_dashed_line(pts[i], pts[i + 1], c, 2.0, 12.0)
+
+class FxLayer extends Node2D:
+	var game
+	var under := false
+	var dt := 0.0
+	var cv := Cv.new()
+	func _draw() -> void:
+		var g = game
+		if g.G.is_empty(): return
+		var G: Dictionary = g.G
+		var S: float = g.S
+		var H: float = g.H
+		cv.bind(self)
+		var f := UI.title_font()
+		if not under and G.phase == "battle":
+			_bars(G, S)
+		for fx in G.fx:
+			var is_under: bool = fx.k == "dust"
+			if is_under != under: continue
+			fx.t -= dt
+			var a := maxf(0.0, fx.t / fx.m)
+			match fx.k:
+				"ring":
+					cv.begin(); cv.circle(fx.x, fx.y, (1.0 - a) * 60.0 * S + 8.0); cv.stroke(Color(fx.c, a), 4.0)
+				"txt":
+					var y: float = fx.y - (1.0 - a) * 24.0
+					var sz := int(round(13 * S + 3)) * 2 / 2 + 8
+					var w := f.get_string_size(fx.s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+					var al := minf(1.0, a * 2.0)
+					draw_string_outline(f, Vector2(fx.x - w / 2, y), fx.s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 6, Color(Critters.INK, al))
+					draw_string(f, Vector2(fx.x - w / 2, y), fx.s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(fx.c, al))
+				"bit":
+					fx.x += fx.vx * dt; fx.y += fx.vy * dt; fx.vy += 200 * dt
+					fx.rot += dt * 8
+					draw_set_transform(Vector2(fx.x, fx.y), fx.rot)
+					draw_rect(Rect2(-3 * S * 0.8, -3 * S * 0.8, 6 * S * 0.8, 6 * S * 0.8), Color(fx.c, a))
+					draw_set_transform(Vector2.ZERO)
+				"arrow", "hex", "heal":
+					var p := 1.0 - a
+					var x: float = fx.x1 + (fx.x2 - fx.x1) * p
+					var y: float = fx.y1 + (fx.y2 - fx.y1) * p
+					if fx.k == "arrow":
+						cv.begin(); cv.move(x, y); cv.line_to(x - (fx.x2 - fx.x1) * 0.12, y - (fx.y2 - fx.y1) * 0.12); cv.stroke(Color("#fff6e3"), 2.5 * S * 0.8)
+					else:
+						cv.begin(); cv.circle(x, y, 4 * S + 1); cv.fill(Color("#7dff6a") if fx.k == "hex" else Color("#ffc2ea"))
+				"shell":
+					var p := 1.0 - a
+					var x: float = fx.x1 + (fx.x2 - fx.x1) * p
+					var y: float = fx.y1 + (fx.y2 - fx.y1) * p - sin(p * PI) * 50 * S
+					for i in 3:
+						cv.begin(); cv.circle(x - (fx.x2 - fx.x1) * 0.04 * i, y - (fx.y2 - fx.y1) * 0.04 * i, (5 + i * 3) * S)
+						cv.stroke(Color(1, 0.69, 0.23, 1.0 - i * 0.3), 3.0)
+				"dust":
+					var p := 1.0 - a
+					cv.begin(); cv.circle(fx.x, fx.y - p * 6, fx.s * (0.18 + p * 0.32)); cv.fill(Color(0.91, 0.79, 0.65, a * 0.55))
+				"spark":
+					var p := 1.0 - a
+					var R: float = (10 + p * 16) * S * fx.s
+					cv.begin()
+					for i in 16:
+						var an: float = fx.a + i / 16.0 * TAU
+						var rr := R * 0.35 if i % 2 == 1 else R
+						if i == 0: cv.move(fx.x + cos(an) * rr, fx.y + sin(an) * rr)
+						else: cv.line_to(fx.x + cos(an) * rr, fx.y + sin(an) * rr)
+					cv.close()
+					cv.fill(Color(1, 1, 1, a)); cv.stroke(Color(fx.c, a), 3.0)
+				"boom":
+					cv.begin(); cv.circle(fx.x, fx.y, fx.R * (1.1 - a * 0.6)); cv.fill(Color(1, 0.62, 0.26, a))
+				"flag":
+					var x: float = g.lane_x(fx.li)
+					var lbl: String = g.L("Твоя", "Yours") if fx.res == "p" else (g.L("Их", "Theirs") if fx.res == "b" else g.L("Ровно", "Even"))
+					var col := Color("#3aa8ff") if fx.res == "p" else (Color("#ff4d6a") if fx.res == "b" else Color("#888888"))
+					var sb := StyleBoxFlat.new()
+					sb.bg_color = Color(col, 0.92); sb.border_color = Critters.INK; sb.set_border_width_all(3); sb.set_corner_radius_all(12)
+					draw_style_box(sb, Rect2(x - 70, H / 2 - 26, 140, 52))
+					var w := f.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+					draw_string(f, Vector2(x - w / 2, H / 2 + 11), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("#fff6e3"))
+		G.fx = G.fx.filter(func(e): return e.t > 0)
+		# death confetti belongs to the critter animation
+		if not under and G.phase == "battle":
+			for u in G.units:
+				if not u.alive:
+					var q: float = (G.t - u.deadT) / 1.0
+					if q <= 1.0:
+						Critters.fx(cv, u.id, u.lv, "death", q, g._time, u.x, u.y, u.r, u.side)
+	func _bars(G: Dictionary, S: float) -> void:
+		for u in G.units:
+			if not u.alive: continue
+			if u.curse > 0:
+				draw_circle(Vector2(u.x + u.r * 0.8, u.y - u.r), 3 * S, Color(0.56, 0.44, 0.85, 0.8))
+			if u.hp < u.max:
+				var w: float = u.r * 2.0
+				draw_rect(Rect2(u.x - w / 2 - 1, u.y - u.r * 1.9 - 1, w + 2, 7), Critters.INK)
+				draw_rect(Rect2(u.x - w / 2, u.y - u.r * 1.9, w * maxf(0.0, u.hp / u.max), 5), Color("#3aa8ff") if u.side == "p" else Color("#ff4d6a"))
+
+# ---------------- card in the draft tray ----------------
+class Card extends Button:
+	var data: Dictionary
+	var sel := false
+	var eye := false
+	var view: CritterView
+	func _ready() -> void:
+		focus_mode = Control.FOCUS_NONE
+		flat = true
+		clip_contents = false
+		var taken: bool = data.taken != ""
+		var v := UI.vbox(0)
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var art := Control.new()
+		art.custom_minimum_size = Vector2(0, 70)
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(art)
+		var nm: String = Battle.unit_name(data.id) if data.kind == "u" else Battle.trick_name(data.id)
+		var l := UI.label(nm, 22, Critters.INK, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER)
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		v.add_child(l)
+		var ds := UI.label(Battle.unit_text(data.id) if data.kind == "u" else Battle.trick_text(data.id), 17, Color("#5b5466"), UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ds)
+		add_child(UI.margin(v, 6, 4, 6, 6))
+		(get_child(0) as Control).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		(get_child(0) as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if data.kind == "u":
+			view = CritterView.new()
+			view.id = data.id; view.lv = data.lv; view.side = "p"; view.no_ring = true
+			view.r = 22
+			art.add_child(view)
+			art.resized.connect(func(): view.position = Vector2(art.size.x / 2, art.size.y * 0.42))
+		else:
+			var ic := TrickIcon.new()
+			ic.id = data.id
+			ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			art.add_child(ic)
+		if taken:
+			modulate.a = 0.4
+			scale = Vector2(0.94, 0.94)
+		pivot_offset = size / 2
+		resized.connect(func(): pivot_offset = size / 2)
+		position.y += 20
+		modulate.a *= 1.0
+	func _draw() -> void:
+		var bg := Color("#ffe9b0") if data.kind == "t" else Color("#fff6e3")
+		var sb := UI.box(bg, 14, 3, 6)
+		var r := Rect2(Vector2.ZERO, size)
+		if sel: r.position.y -= 10
+		if sel or eye:
+			var hl := StyleBoxFlat.new()
+			hl.bg_color = Color("#ffc93c") if sel else Color("#ff4d6a")
+			hl.set_corner_radius_all(18)
+			draw_style_box(hl, r.grow(5))
+		draw_style_box(sb, r)
+		if data.lv > 1:
+			var lb := UI.box(Color("#ffc93c"), 8, 2, 2)
+			draw_style_box(lb, Rect2(size.x - 52, 6 + (r.position.y), 46, 28))
+			var f := UI.title_font()
+			draw_string(f, Vector2(size.x - 46, 28 + r.position.y), "Lv%d" % data.lv, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Critters.INK)
+		if data.taken != "":
+			var who: String = Save.L("Ты", "You") if data.taken == "p" else Save.L("Соперник", "Rival")
+			var f2 := UI.title_font()
+			var w := f2.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 18
+			var tb := UI.box(Color("#3aa8ff") if data.taken == "p" else Color("#ff4d6a"), 8, 2, 2)
+			draw_style_box(tb, Rect2(size.x / 2 - w / 2, -14, w, 30))
+			draw_string(f2, Vector2(size.x / 2 - w / 2 + 9, 8), who, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Critters.INK)
+
+class TrickIcon extends Control:
+	var id := "clover"
+	func _draw() -> void:
+		var c := Cv.new(self)
+		var r := minf(size.y * 0.34, size.x * 0.3)
+		c.translate(size.x / 2, size.y * 0.5)
+		var lw := maxf(1.5, r * 0.12)
+		var ink := Critters.INK
+		match id:
+			"clover":
+				for k in 4:
+					c.save(); c.rotate(k * 1.571 + 0.785)
+					c.begin(); c.circle(0, -0.45 * r, 0.38 * r); c.fill(Color("#4caf6a")); c.stroke(ink, lw)
+					c.restore()
+				c.begin(); c.move(0, 0); c.quad(0.3 * r, 0.6 * r, 0.1 * r, 1.0 * r); c.stroke(ink, lw)
+			"sauce":
+				c.begin(); c.round_rect(-0.4 * r, -0.4 * r, 0.8 * r, 1.25 * r, 0.25 * r); c.fill(Color("#e0443e")); c.stroke(ink, lw)
+				c.fill_rect(-0.4 * r, -0.05 * r, 0.8 * r, 0.35 * r, Color("#fff6e3")); c.stroke_rect(-0.4 * r, -0.05 * r, 0.8 * r, 0.35 * r, ink, lw)
+				c.begin(); c.round_rect(-0.15 * r, -0.85 * r, 0.3 * r, 0.45 * r, 0.08 * r); c.fill(Color("#2e2e38")); c.stroke(ink, lw)
+			_:
+				c.begin(); c.round_rect(-0.55 * r, -0.6 * r, 1.1 * r, 1.35 * r, 0.35 * r); c.fill(Color(0.67, 0.82, 1, 0.6)); c.stroke(ink, lw)
+				c.fill_rect(-0.45 * r, -0.85 * r, 0.9 * r, 0.28 * r, Color("#8a6a4a")); c.stroke_rect(-0.45 * r, -0.85 * r, 0.9 * r, 0.28 * r, ink, lw)
+				c.begin(); c.move(0.1 * r, -0.4 * r); c.line_to(-0.25 * r, 0.12 * r); c.line_to(0.05 * r, 0.1 * r); c.line_to(-0.1 * r, 0.55 * r); c.line_to(0.3 * r, -0.05 * r); c.line_to(0, -0.03 * r); c.close()
+				c.fill(Color("#ffc93c")); c.stroke(ink, lw * 0.7)
