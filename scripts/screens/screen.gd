@@ -14,6 +14,18 @@ func L(ru: String, en: String) -> String:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	build()
+	for sc in find_children("*", "ScrollContainer", true, false):
+		pass_through(sc)
+
+## Panels and plain Controls stop the mouse by default, which eats the drag a
+## ScrollContainer needs for touch scrolling. Let everything inside pass it on;
+## buttons still get their taps.
+static func pass_through(root: Node) -> void:
+	for ch in root.get_children():
+		if ch is Control and not (ch is LineEdit or ch is ScrollContainer):
+			if (ch as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+				(ch as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+		pass_through(ch)
 
 func build() -> void:
 	pass

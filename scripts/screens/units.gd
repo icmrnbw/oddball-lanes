@@ -36,6 +36,7 @@ func _card(id: String) -> Control:
 		var lk := UI.Icon.new(); lk.kind = "lock"; lk.custom_minimum_size = Vector2(60, 60)
 		lk.position = Vector2(8, 8)
 		stage.add_child(lk)
+	_tap_to_open(stage, id)
 	v.add_child(stage)
 	v.add_child(UI.label(Battle.unit_name(id), 26, UI.INK, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
 	var role := UI.label(Critters.ROLE[id] if Save.lang() == "ru" else _role_en(id), 18, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
@@ -84,6 +85,149 @@ func _card(id: String) -> Control:
 		v.add_child(buy)
 	p.add_child(v)
 	return p
+
+## Opens the viewer on a tap, but not when the finger was scrolling the list.
+func _tap_to_open(ctl: Control, id: String) -> void:
+	var st := {"down": false, "pos": Vector2.ZERO, "scroll": 0}
+	ctl.gui_input.connect(func(e: InputEvent):
+		if not (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT): return
+		var sc := _scroller()
+		if e.pressed:
+			st.down = true; st.pos = e.global_position; st.scroll = sc.scroll_vertical if sc else 0
+		elif st.down:
+			st.down = false
+			var moved: bool = e.global_position.distance_to(st.pos) > 16.0 or (sc != null and absi(sc.scroll_vertical - st.scroll) > 4)
+			if not moved:
+				Sfx.play("tap")
+				_open_viewer(id))
+
+func _scroller() -> ScrollContainer:
+	for ch in get_children():
+		if ch is ScrollContainer: return ch
+	return null
+
+# ---------------- fighter viewer ----------------
+const ANIM_NAMES := [["idle", "Стойка", "Idle"], ["walk", "Ходьба", "Walk"], ["attack", "Атака", "Attack"],
+	["hit", "Получает урон", "Hurt"], ["fuse", "Слияние", "Fuse"], ["death", "Гибель", "Defeat"]]
+
+var _viewer: Control
+
+func _exit_tree() -> void:
+	if is_instance_valid(_viewer): _viewer.queue_free()
+
+func _open_viewer(id: String) -> void:
+	if is_instance_valid(_viewer): return
+	var dim := ColorRect.new()
+	dim.color = Color(0.1, 0.05, 0.02, 0.72)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	main.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dim.add_child(sc)
+	sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var safe := DisplayServer.get_display_safe_area()
+	var top := 30
+	if safe.size.y > 0:
+		top = int(30 + safe.position.y * get_viewport_rect().size.y / float(DisplayServer.screen_get_size().y))
+	var pnl := UI.panel()
+	pnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(UI.margin(pnl, 22, top, 22, 30))
+	(sc.get_child(0) as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := UI.vbox(12)
+	pnl.add_child(UI.margin(v, 20, 18, 20, 22))
+	var u: Dictionary = Save.d.units[id]
+	v.add_child(UI.label(Battle.unit_name(id), 44, UI.INK, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UI.label(Critters.ROLE[id] if Save.lang() == "ru" else _role_en(id), 22, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER))
+	# stage with the big live model
+	var stage := Control.new()
+	stage.custom_minimum_size = Vector2(0, 430)
+	var felt := Panel.new()
+	var fs := StyleBoxFlat.new(); fs.bg_color = Color(Save.ARENAS[Save.arena_index()].felt); fs.set_corner_radius_all(18)
+	felt.add_theme_stylebox_override("panel", fs)
+	stage.add_child(felt)
+	felt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	felt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var live := LiveCritter.new()
+	live.id = id; live.lv = 1; live.r = 96.0
+	stage.add_child(live)
+	stage.resized.connect(func(): live.position = Vector2(stage.size.x / 2, stage.size.y * 0.6))
+	v.add_child(stage)
+	# visual level (what fusing in a match does)
+	var lv_title := UI.label(L("Вид по уровням в бою (слияние)", "Looks by match level (fusing)"), 20, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(lv_title)
+	var lv_row := UI.hbox(10)
+	var lv_btns: Array[Button] = []
+	var stats := UI.label("", 21, UI.INK, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for k in [1, 2, 3]:
+		var b := UI.button(L("Ур. %d", "Lv %d") % k, UI.CREAM, 26, 64)
+		b.toggle_mode = true
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_stylebox_override("pressed", UI.box(UI.GOLD, 18, 3, 3))
+		b.add_theme_stylebox_override("hover_pressed", UI.box(UI.GOLD, 18, 3, 3))
+		lv_btns.append(b)
+		lv_row.add_child(b)
+	var pick_lv := func(k: int):
+		live.lv = k
+		for i in 3: lv_btns[i].set_pressed_no_signal(i == k - 1)
+		stats.text = _stats_text(id, k)
+	for i in 3:
+		var kk: int = i + 1
+		lv_btns[i].pressed.connect(func(): pick_lv.call(kk))
+	v.add_child(lv_row)
+	# animations
+	v.add_child(UI.label(L("Анимации", "Animations"), 20, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	var an_btns: Array[Button] = []
+	for a in ANIM_NAMES:
+		var b := UI.button(L(a[1], a[2]), UI.CREAM, 22, 60)
+		b.toggle_mode = true
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_stylebox_override("pressed", UI.box(UI.YOU.lightened(0.35), 18, 3, 3))
+		b.add_theme_stylebox_override("hover_pressed", UI.box(UI.YOU.lightened(0.35), 18, 3, 3))
+		an_btns.append(b)
+		grid.add_child(b)
+	for i in ANIM_NAMES.size():
+		var ii: int = i
+		an_btns[i].pressed.connect(func():
+			live.set_anim(ANIM_NAMES[ii][0])
+			for j in an_btns.size(): an_btns[j].set_pressed_no_signal(j == ii))
+	an_btns[0].set_pressed_no_signal(true)
+	v.add_child(grid)
+	var desc := UI.label(Battle.unit_text(id), 21, UI.BROWN, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(desc)
+	v.add_child(stats)
+	var note := L("Прокачка: уровень %d из %d", "Upgrade level %d of %d") % [Save.unit_level(id), Save.MAX_LEVEL] if u.unlocked else L("Пока закрыт", "Locked for now")
+	v.add_child(UI.label(note, 19, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER))
+	var close := UI.button(L("Закрыть", "Close"), UI.GOLD, 30, 76)
+	close.pressed.connect(dim.queue_free)
+	v.add_child(close)
+	pick_lv.call(1)
+	Screen.pass_through(sc)
+	_viewer = dim
+	dim.modulate.a = 0.0
+	create_tween().tween_property(dim, "modulate:a", 1.0, 0.15)
+
+func _stats_text(id: String, k: int) -> String:
+	var d: Dictionary = Battle.U[id]
+	var m: float = Battle.LV[k] * Save.level_mult(Save.unit_level(id))
+	var parts := []
+	parts.append(L("Здоровье %d", "Health %d") % roundi(d.hp * m))
+	if d.has("heal") and int(d.get("dmg", 0)) == 0:
+		parts.append(L("Лечение %d", "Heal %d") % roundi(d.heal * m))
+	else:
+		parts.append(L("Урон %d", "Damage %d") % roundi(d.dmg * m))
+	parts.append(L("Удар раз в %.1f с", "Every %.1f s") % d.rate)
+	parts.append(L("Дальность %d", "Range %d") % int(d.range))
+	parts.append(L("Не двигается", "Doesn't move") if d.spd == 0 else L("Скорость %d", "Speed %d") % int(d.spd))
+	if id == "bees":
+		parts.append(L("Бойцов: %d", "Bodies: %d") % (5 if k == 3 else 3))
+	return " · ".join(parts)
 
 func _role_en(id: String) -> String:
 	return {"golem": "Shield tank", "frog": "Fast fighter", "owl": "Sniper", "tort": "Area artillery", "witch": "Healer", "bees": "Swarm", "cactus": "Lane anchor", "moth": "Curses"}[id]
