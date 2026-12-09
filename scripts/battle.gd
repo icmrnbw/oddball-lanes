@@ -554,7 +554,11 @@ func step(dt: float) -> void:
 				u.moving = true
 				u.x += dx / dd * u.spd * 0.3 * dt
 				u.y = ny
-		if d > u.range + tg.r:
+		# Separation keeps bodies (a.r + b.r) * 0.9 apart, so big melee units
+		# (Lv2-3 cop, vending bot) could never close to range + target radius.
+		# Touching distance always counts as in reach.
+		var reach: float = maxf(u.range + tg.r, (u.r + tg.r) * 0.9 + 4.0 * S)
+		if d > reach:
 			if u.spd > 0: _move(u, tg, dt)
 			continue
 		if u.cd > 0:
