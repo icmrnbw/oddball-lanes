@@ -17,7 +17,10 @@ const ANIMS := {
 const ORDER := ["idle", "walk", "attack", "hit", "death", "fuse"]
 const WALK_LOOP := {"tort": 0.75, "frog": 0.45, "bees": 0.9, "moth": 0.64, "witch": 3.1416}
 const STICKER := preload("res://shaders/sticker.gdshader")
-const BUDGET_USEC := 7000
+## Cells are drawn when the frame renders, not when they are queued, so the
+## per-frame limit is a count of cells, adapted to how long frames take.
+const MAX_CELLS := 4
+const SIZES := [36, 56]       # few bake sizes, so cards and board share frames
 var max_r := 56
 
 class Combo:
@@ -32,6 +35,7 @@ class Combo:
 	var ready := {}                # anim -> Array[bool]
 	var used := 0                  # frame counter for LRU
 	var pending := 0
+	var queued := {}               # anim -> true once its frames are queued
 
 class Page:
 	var vp: SubViewport
@@ -42,7 +46,8 @@ class Page:
 
 var _pages: Array[Page] = []
 var _combos := {}
-var _queue: Array = []        # [combo, anim, idx]
+var _queue: Array = []        # [combo, anim, idx], idle frames first
+var _queue_lo: Array = []     # other animations
 var _frame := 0
 var _baking: Array = []       # nodes rendered this frame
 
@@ -50,7 +55,13 @@ func walk_loop(id: String) -> float:
 	return WALK_LOOP.get(id, 0.6)
 
 func get_combo(id: String, lv: int, r: float) -> Combo:
-	var rb := clampi(int(round(r / 2.0)) * 2, 12, max_r)
+	var rb := max_r
+	for s0 in SIZES:
+		if r <= s0 and s0 <= max_r:
+			rb = s0
+			break
+	if r > max_r: rb = max_r
+	elif r > SIZES[-1]: rb = clampi(int(round(r / 2.0)) * 2, 12, max_r)
 	var key := "%s|%d|%d" % [id, lv, rb]
 	if _combos.has(key):
 		var c0: Combo = _combos[key]
@@ -63,16 +74,29 @@ func get_combo(id: String, lv: int, r: float) -> Combo:
 	c.origin = Vector2(1.6 * rb + m, 2.45 * rb + m)
 	_place(c)
 	_combos[key] = c
-	# idle first frame first, then the rest of idle, then the others
 	for a in ORDER:
 		var n: int = ANIMS[a].n
 		var arr: Array[bool] = []
 		arr.resize(n); arr.fill(false)
 		c.ready[a] = arr
-		for i in n:
-			_queue.append([c, a, i])
-			c.pending += 1
+	# the first idle frame goes to the front so the unit shows up right away;
+	# other animations are baked only when something asks for them
+	_queue.push_front([c, "idle", 0])
+	c.pending += 1
+	for i in range(1, ANIMS.idle.n):
+		_queue.append([c, "idle", i])
+		c.pending += 1
+	c.queued["idle"] = true
 	return c
+
+## Queue the frames of one animation (or all of them) for baking.
+func want(c: Combo, anim: String = "") -> void:
+	for a in ([anim] if anim != "" else ORDER):
+		if c.queued.has(a): continue
+		c.queued[a] = true
+		for i in ANIMS[a].n:
+			_queue_lo.append([c, a, i])
+			c.pending += 1
 
 func _place(c: Combo) -> void:
 	var total := 0
@@ -137,6 +161,7 @@ func purge(keep_frames: int = 600) -> void:
 	for k in drop:
 		_combos.erase(k)
 	_queue = _queue.filter(func(q): return _combos.has((q[0] as Combo).key))
+	_queue_lo = _queue_lo.filter(func(q): return _combos.has((q[0] as Combo).key))
 	var alive := {}
 	for k in _combos: alive[(_combos[k] as Combo).page] = true
 	for i in _pages.size():
@@ -165,6 +190,8 @@ func cell(c: Combo, anim: String, idx: int) -> Vector2i:
 	var cl: Array = c.cells.get(anim, [])
 	if rd.is_empty():
 		return Vector2i(-1, -1)
+	if not c.queued.has(anim):
+		want(c, anim)
 	idx = clampi(idx, 0, rd.size() - 1)
 	if rd[idx]:
 		return cl[idx]
@@ -203,17 +230,22 @@ func _bake_params(c: Combo, anim: String, i: int) -> Array:
 		_: p = float(i) / (n - 1)
 	return [t, p]
 
-func _process(_d: float) -> void:
+var _cells_per_frame := 1
+
+func _process(d: float) -> void:
 	_frame += 1
 	for nd in _baking:
 		nd.queue_free()
 	_baking.clear()
-	if _queue.is_empty():
+	if _queue.is_empty() and _queue_lo.is_empty():
 		return
-	var t0 := Time.get_ticks_usec()
+	# slow frames -> fewer cells next time; fast frames -> a few more
+	if d > 1.0 / 40.0: _cells_per_frame = 1
+	elif d < 1.0 / 55.0: _cells_per_frame = mini(MAX_CELLS, _cells_per_frame + 1)
 	var touched := {}
-	while not _queue.is_empty() and Time.get_ticks_usec() - t0 < BUDGET_USEC:
-		var q: Array = _queue.pop_front()
+	var done := 0
+	while done < _cells_per_frame and not (_queue.is_empty() and _queue_lo.is_empty()):
+		var q: Array = _queue.pop_front() if not _queue.is_empty() else _queue_lo.pop_front()
 		var c: Combo = q[0]
 		var anim: String = q[1]
 		var i: int = q[2]
@@ -231,6 +263,7 @@ func _process(_d: float) -> void:
 		c.ready[anim][i] = true
 		c.pending -= 1
 		touched[c.page] = true
+		done += 1
 	for pi in touched:
 		(_pages[pi] as Page).vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 

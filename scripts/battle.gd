@@ -359,9 +359,9 @@ func card_click(i: int) -> void:
 		_set_prompt(L("Твой выбор", "Your pick"), true)
 
 func _board_input(e: InputEvent) -> void:
-	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) and not (e is InputEventScreenTouch and e.pressed):
-		return
-	if e is InputEventMouseButton and DisplayServer.is_touchscreen_available():
+	# On Android, taps reach Controls as emulated mouse clicks (emulate_mouse_from_touch),
+	# and InputEventScreenTouch is not routed to gui_input, so mouse clicks are the only signal.
+	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 		return
 	if G.phase != "draft" or G.sel == -1 or G.order[G.turn] != "p": return
 	var li := clampi(int(floor(e.position.x / (W / 3.0))), 0, 2)
@@ -808,7 +808,7 @@ func _rebuild_plan(fuse_at: Dictionary = {}) -> void:
 	for li in 3:
 		for side in ["p", "b"]:
 			for u in G.lanes[li][side]:
-				Frames.get_combo(u.id, u.lv, 18.0 * S * U[u.id].size * (1.0 + 0.12 * (u.lv - 1)) * clampf(absf(get_global_transform_with_canvas().get_scale().x), 1.0, 1.5))
+				Frames.want(Frames.get_combo(u.id, u.lv, 18.0 * S * U[u.id].size * (1.0 + 0.12 * (u.lv - 1)) * clampf(absf(get_global_transform_with_canvas().get_scale().x), 1.0, 1.5)))
 
 func _process(rdt: float) -> void:
 	rdt = minf(0.05, rdt)
