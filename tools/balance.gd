@@ -34,6 +34,9 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	var timeouts := 0
 	var tsum := 0.0
+	# quest events (player side) per lane the fighter fought in
+	var qtot := {}
+	var app := {}
 	for g in n:
 		for li in 3:
 			var k := 1 + randi() % 3
@@ -48,7 +51,11 @@ func _run() -> void:
 					arr.append({"id": id, "lv": 1 if r < 0.6 else (2 if r < 0.9 else 3)})
 				b.G.lanes[li][side] = arr
 			b.G.lanes[li].buf = {"p": {"sh": 0.0, "ha": 0.0}, "b": {"sh": 0.0, "ha": 0.0}}
+		b.G.stats.q = {}
 		var res: Array = _fight(b)
+		for k in b.G.stats.q: qtot[k] = qtot.get(k, 0.0) + b.G.stats.q[k]
+		for li in 3:
+			for u in b.G.lanes[li].p: app[u.id] = app.get(u.id, 0) + 1
 		if b.G.t > 30.0: timeouts += 1
 		tsum += b.G.t
 		for li in 3:
@@ -74,6 +81,10 @@ func _run() -> void:
 		for part in k.replace(" v ", ",").split(","):
 			cnt[part] = cnt.get(part, 0) + stall[k]
 	print("STALL lanes=", sk.size(), " by id=", cnt)
+	for t in Save.QUEST_POOL:
+		if not t.has("unit") or not app.has(t.unit): continue
+		var per: float = qtot.get(t.get("ev", t.id), 0.0) / float(app[t.unit])
+		print("QRATE %-10s %-12s %7.2f per lane  -> 7 lanes: %6.1f  (goal %d)" % [t.unit, t.ev, per, per * 7.0, t.goal])
 	for k in sk.slice(0, 25): print("STALL ", stall[k], "  ", k)
 	if duel:
 		var line := "DUEL      "

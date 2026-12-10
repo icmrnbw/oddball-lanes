@@ -247,3 +247,19 @@ class Icon extends Control:
 			"pause":
 				for x in [-7.0, 7.0]:
 					cv.begin(); cv.round_rect(x - 4, -12, 8, 24, 2); cv.fill(Color.WHITE); cv.stroke(Critters.INK, 2.5)
+			"chest", "chest_open":
+				# wooden chest with gold bands; open: lid tipped back, coins on top
+				var open := kind == "chest_open"
+				if open:
+					Critters.form(cv, func(): cv.begin(); cv.move(-16, -2); cv.line_to(-13, -20); cv.line_to(13, -20); cv.line_to(16, -2); cv.close(), Color("#8a4a22"), 0, -11, 15, {"spec": false})
+				Critters.form(cv, func(): cv.begin(); cv.round_rect(-17, -3, 34, 18, 3), Color("#c0743a"), 0, 6, 16)
+				if open:
+					Critters.oval(cv, -7, -4, 6, 4, Color("#ffc93c"), 0.0, {"spec": false})
+					Critters.oval(cv, 6, -4, 6, 4, Color("#ffc93c"), 0.0, {"spec": false})
+					Critters.oval(cv, 0, -8, 6, 4, Color("#ffe07a"), 0.0, {"spec": false})
+				else:
+					Critters.form(cv, func(): cv.begin(); cv.move(-17, -3); cv.line_to(-17, -8); cv.quad(0, -21, 17, -8); cv.line_to(17, -3); cv.close(), Color("#d9894a"), 0, -9, 16, {"spec": false})
+					cv.begin(); cv.rect(-18, -5, 36, 5); cv.fill(Color("#ffc93c")); cv.stroke(Critters.INK, 2.0)
+					cv.begin(); cv.round_rect(-4, -7, 8, 10, 2); cv.fill(Color("#ffe07a")); cv.stroke(Critters.INK, 2.0)
+				for x in [-11.0, 11.0]:
+					cv.begin(); cv.rect(x - 2.5, 0 if not open else 1, 5, 15 if not open else 14); cv.fill(Color("#ffc93c")); cv.stroke(Critters.INK, 1.5)

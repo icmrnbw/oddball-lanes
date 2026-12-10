@@ -77,7 +77,7 @@ func _offer(i: int) -> Control:
 	var nm := UI.label(Battle.unit_name(o.id), 20, UI.INK, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER)
 	nm.clip_text = true
 	v.add_child(nm)
-	v.add_child(UI.label(L("%d карт", "%d cards") % o.cards, 22, UI.MUTE, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UI.label("%d %s" % [o.cards, count_word(int(o.cards), "карта", "карты", "карт", "card")], 22, UI.MUTE, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
 	var locked: bool = not Save.d.units[o.id].unlocked
 	var b := UI.button(L("Куплено", "Bought") if o.bought else "%d" % o.price, UI.GOLD, 24, 64)
 	b.disabled = o.bought or int(Save.d.coins) < o.price or locked

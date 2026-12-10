@@ -47,10 +47,22 @@ func scroll_column(title_text: String = "") -> VBoxContainer:
 
 func reward_text(r: Dictionary) -> String:
 	var parts := []
-	if int(r.get("coins", 0)) > 0: parts.append("+%d %s" % [r.coins, L("монет", "coins")])
-	if int(r.get("gems", 0)) > 0: parts.append("+%d %s" % [r.gems, L("кристаллов", "gems")])
+	var c := int(r.get("coins", 0))
+	var g := int(r.get("gems", 0))
 	var cards: Dictionary = r.get("cards", {})
 	var n := 0
 	for k in cards: n += int(cards[k])
-	if n > 0: parts.append("+%d %s" % [n, L("карт", "cards")])
+	if c > 0: parts.append("+%d %s" % [c, count_word(c, "монета", "монеты", "монет", "coin")])
+	if g > 0: parts.append("+%d %s" % [g, count_word(g, "кристалл", "кристалла", "кристаллов", "gem")])
+	if n > 0: parts.append("+%d %s" % [n, count_word(n, "карта", "карты", "карт", "card")])
 	return ", ".join(parts)
+
+## The noun for a count: 1 монета, 3 монеты, 5 монет; 1 coin, 2 coins.
+static func count_word(n: int, one: String, few: String, many: String, en: String) -> String:
+	if Save.lang() != "ru": return en if n == 1 else en + "s"
+	var a := absi(n) % 100
+	if a >= 11 and a <= 14: return many
+	match a % 10:
+		1: return one
+		2, 3, 4: return few
+	return many

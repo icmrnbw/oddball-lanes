@@ -82,14 +82,31 @@ func build() -> void:
 	qv.add_child(UI.label(L("Задания дня", "Daily quests"), 30, UI.INK, UI.title_font()))
 	for q in Save.d.quests:
 		var def := Save.quest_def(q.id)
-		var line := UI.hbox(8)
-		var name_l := UI.label(def[Save.lang()], 22, UI.INK, UI.bold_font())
+		var line := UI.hbox(10)
+		var dot := ColorRect.new()
+		dot.color = Color(QuestsScreen.CATS.get(def.get("cat", "gen"), QuestsScreen.CATS.gen)[2])
+		dot.custom_minimum_size = Vector2(8, 26)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		line.add_child(dot)
+		var name_l := UI.label(Save.quest_text(q), 22, UI.INK, UI.bold_font())
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.add_child(name_l)
-		var st := "✓" if q.claimed else "%d/%d" % [q.p, def.goal]
+		var st := "✓" if q.claimed else "%d/%d" % [int(q.p), int(def.get("goal", 1))]
 		line.add_child(UI.label(st, 22, UI.GREEN.darkened(0.3) if q.done else UI.MUTE, UI.title_font()))
 		qv.add_child(line)
+	var wk := UI.hbox(10)
+	var chest := UI.Icon.new(); chest.kind = "chest"; chest.custom_minimum_size = Vector2(40, 40)
+	wk.add_child(chest)
+	var top_at := int(Save.WEEK_CHESTS[Save.WEEK_CHESTS.size() - 1].at)
+	var ready := 0
+	for i in Save.WEEK_CHESTS.size():
+		if Save.week_chest_ready(i): ready += 1
+	var wl := UI.label(L("Недельный сундук: %d/%d очков", "Weekly chest: %d/%d points") % [mini(int(Save.d.week_pts), top_at), top_at] + (L(" · можно открыть!", " · ready to open!") if ready > 0 else ""), 20, UI.MUTE, UI.bold_font())
+	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	wk.add_child(wl)
+	qv.add_child(wk)
 	qp.add_child(qv)
 	c.add_child(qp)
 	# stats strip

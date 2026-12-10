@@ -191,6 +191,8 @@ func _refresh_bar() -> void:
 		var n := 0
 		for q in Save.d.quests:
 			if q.done and not q.claimed: n += 1
+		for i in Save.WEEK_CHESTS.size():
+			if Save.week_chest_ready(i): n += 1
 		var l: Label = _nav_buttons.quests.find_child("L", true, false)
 		l.text = Save.L("Задания", "Quests") + (" (%d)" % n if n > 0 else "")
 

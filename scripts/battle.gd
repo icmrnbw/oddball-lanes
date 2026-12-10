@@ -233,8 +233,9 @@ func new_game() -> void:
 	G = {"round": 1, "hearts": {"p": 4, "b": 4}, "lanes": [], "phase": "draft", "pool": [], "order": [], "turn": 0, "sel": -1,
 		"lastLoser": "p" if randf() < 0.5 else "b", "units": [], "fx": [], "t": 0.0, "slow": 0.0, "shake": 0.0, "shakeA": 0.0, "stop": 0.0,
 		"speed": int(Save.setting("speed")), "over": false, "first": true, "result": [null, null, null], "ended": false, "surge": false,
-		"stats": {"kills": 0, "lanes": 0, "fuses": 0, "tricks": 0, "sweeps": 0}}
+		"stats": {"kills": 0, "lanes": 0, "fuses": 0, "tricks": 0, "sweeps": 0, "q": {}}}
 	G.uid = 0
+	G.lost_r1 = false
 	G.spawn = []
 	G.roster = _pick_roster()
 	for i in 3:
@@ -252,7 +253,10 @@ func _pick_roster() -> Array:
 	var all: Array = Save.unlocked()
 	if all.size() <= ROSTER_SIZE: return all
 	all.shuffle()
-	return all.slice(0, ROSTER_SIZE)
+	# fighters named by today's quests always make the cut
+	var want: Array = Save.quest_units().filter(func(id): return all.has(id))
+	var rest: Array = all.filter(func(id): return not want.has(id))
+	return (want + rest).slice(0, ROSTER_SIZE)
 
 func start_draft() -> void:
 	G.phase = "draft"
@@ -270,7 +274,8 @@ func start_draft() -> void:
 	G.pool = []
 	var weights := {"witch": 0.9, "cactus": 0.8, "moth": 0.9, "hacker": 0.9}
 	var avail := {}
-	for id in card_ids(): avail[id] = weights.get(id, 1.0)
+	var quest: Array = Save.quest_units()
+	for id in card_ids(): avail[id] = weights.get(id, 1.0) * (1.3 if quest.has(id) else 1.0)
 	for i in n:
 		if randf() < 0.24:
 			G.pool.append({"kind": "t", "id": _pick_w({"clover": 1.0, "sauce": 1.0, "jar": 1.1}), "lv": 1, "taken": ""})
@@ -350,6 +355,7 @@ func place(side: String, card: Dictionary, li: int) -> void:
 	if card.kind == "t":
 		var t: String = card.id
 		if side == "p": G.stats.tricks += 1
+		_q("trick:" + t, 1, side)
 		if t == "clover": lane.buf[side].sh += 0.3
 		elif t == "sauce": lane.buf[side].ha += 0.35
 		else:
@@ -554,6 +560,11 @@ func start_battle() -> void:
 		var b: int = G.lanes[li].b.size()
 		G.result[li] = "p" if (p > 0 and b == 0) else ("b" if (b > 0 and p == 0) else ("d" if (p == 0 and b == 0) else null))
 		if G.result[li] != null: lane_flag(li)
+	var lv3 := 0
+	for li in 3:
+		for c in G.lanes[li].p:
+			if c.lv == 3: lv3 += 1
+	if lv3 >= 2: _q("lv3pair")
 	_set_prompt(L("Драка…", "Brawling…"), false)
 	Sfx.play("whoosh")
 
@@ -636,7 +647,9 @@ func step(dt: float) -> void:
 					var c: int = G.heal_count.get(key, 0)
 					var h: float = u.heal * pow(0.65, c)
 					G.heal_count[key] = c + 1
+					var h0: float = t.hp
 					t.hp = minf(t.max, t.hp + h)
+					_q("heal", t.hp - h0, u.side)
 					G.fx.append({"k": "heal", "x1": u.x, "y1": u.y, "x2": t.x, "y2": t.y, "t": 0.45, "m": 0.45})
 					text_fx(t.x, t.y - t.r, "+%d" % round(h), Color("#9dff8a"))
 			continue
@@ -683,6 +696,7 @@ func step(dt: float) -> void:
 			u.bonus = 1.0
 			if u.id == "biker" and u.charged:
 				u.charged = false
+				_q("ram", 1, u.side)
 				dmg *= 2.0
 				_knock(tg, u, 34.0 * S)
 				if u.lv == 3: _stun(tg, 0.9)
@@ -704,11 +718,13 @@ func step(dt: float) -> void:
 			for t in ts:
 				hit(u, t, u.dmg)
 				G.fx.append({"k": kind, "x1": u.x, "y1": u.y - u.hop, "x2": t.x, "y2": t.y, "t": 0.22, "m": 0.22, "side": u.side})
-				if u.id == "moth": t.curse = 2.5
-				if u.id == "paparazzi": _stun(t, 0.9 if u.lv == 3 else 0.7)
+				if u.id == "moth":
+					if t.alive and t.curse <= 0: _q("curse", 1, u.side)
+					t.curse = 2.5
+				if u.id == "paparazzi" and _stun(t, 0.9 if u.lv == 3 else 0.7): _q("stun", 1, u.side)
 			if u.id == "paparazzi" and u.lv == 3:
 				for o in foes:
-					if o.uid != tg.uid and _dist(o, tg) <= 50.0 * S: _stun(o, 0.9)
+					if o.uid != tg.uid and _dist(o, tg) <= 50.0 * S and _stun(o, 0.9): _q("stun", 1, u.side)
 			Sfx.play({"owl": "shot", "moth": "goo", "coach": "ball", "paparazzi": "flash", "drone": "beep"}.get(u.id, "shot"))
 	# summons join once the loop is done
 	if not G.spawn.is_empty():
@@ -742,6 +758,7 @@ func step(dt: float) -> void:
 			for o in us:
 				if o.alive and o.li == f.li and o.side != f.side and Vector2(o.x - f.x2, o.y - f.y2).length() <= f.R:
 					hit(f.src, o, f.dmg)
+					_q("blast" if f.get("pyro", false) else "splash", 1, f.side)
 			G.fx.append({"k": "boom", "x": f.x2, "y": f.y2, "R": f.R, "t": 0.35, "m": 0.35, "c": Color(1, 0.4, 0.25) if f.get("pyro", false) else Color(1, 0.62, 0.26)})
 			G.shake = maxf(G.shake, 0.18); G.shakeA = maxf(G.shakeA, 4.5); G.stop = maxf(G.stop, 0.05)
 			for i in 5: dust(f.x2 + rnd(-f.R, f.R) * 0.7, f.y2 + rnd(-4, 4), f.R * 0.5)
@@ -788,6 +805,7 @@ func _start_leap(u: Dictionary, foes: Array) -> bool:
 		if dd > fd: fd = dd; far = o
 	if far.is_empty(): return false
 	u.leaps -= 1
+	_q("leap", 1, u.side)
 	u.leapT = 0.0
 	u.leapTg = far
 	u.lx0 = u.x; u.ly0 = u.y
@@ -837,6 +855,7 @@ func _hacker_step(u: Dictionary, tg: Dictionary, d: float, dt: float) -> void:
 	dr.owner = u.uid
 	dr.cd = 0.5
 	G.spawn.append(dr)
+	_q("drone", 1, u.side)
 	ring(dr.x, dr.y, Color("#5dff7a"))
 	Sfx.play("beep")
 
@@ -845,6 +864,7 @@ func _chain(u: Dictionary, tg: Dictionary, foes: Array) -> void:
 	var pts := [Vector2(u.x, u.y - u.r * 0.4), Vector2(tg.x, tg.y - tg.r * 0.3)]
 	var done := {tg.uid: true}
 	hit(u, tg, u.dmg)
+	var n := 1
 	var last := tg
 	for j in (2 if u.lv == 3 else 1):
 		var nb := {}
@@ -856,16 +876,20 @@ func _chain(u: Dictionary, tg: Dictionary, foes: Array) -> void:
 		if nb.is_empty(): break
 		done[nb.uid] = true
 		hit(u, nb, u.dmg * 0.6)
+		n += 1
 		pts.append(Vector2(nb.x, nb.y - nb.r * 0.3))
 		last = nb
 	G.fx.append({"k": "bolt", "pts": pts, "t": 0.25, "m": 0.25})
+	_q("zap", n, u.side)
 	Sfx.play("zap")
 
-func _stun(t: Dictionary, sec: float) -> void:
-	if not t.alive or G.t < t.immT: return
+## Returns false when the target is immune (or gone).
+func _stun(t: Dictionary, sec: float) -> bool:
+	if not t.alive or G.t < t.immT: return false
 	t.stun = maxf(t.stun, sec)
 	# a short immunity after each stun, so nobody gets locked down for good
 	t.immT = G.t + sec + 1.5
+	return true
 
 func _knock(t: Dictionary, src: Dictionary, dist: float) -> void:
 	if not t.alive or t.spd <= 0: return
@@ -878,6 +902,7 @@ func _knock(t: Dictionary, src: Dictionary, dist: float) -> void:
 
 func hit(src: Dictionary, t: Dictionary, dmg: float) -> void:
 	if not t.alive: return
+	if t.id == "golem": _q("tank:golem", minf(dmg, t.hp), t.side)
 	t.hp -= dmg
 	t.flash = 0.12
 	t.hitT = G.t
@@ -891,10 +916,13 @@ func hit(src: Dictionary, t: Dictionary, dmg: float) -> void:
 	if t.lv == 3 and U[t.id].perk == "scald" and U[src.id].range < 40 and src.alive:
 		src.hp -= dmg * 0.3
 		src.flash = 0.12
-		if src.hp <= 0: kill(src)
+		if src.hp <= 0:
+			kill(src)
+			if not src.summon: _q("kill:" + t.id, 1, t.side)
 	if dmg >= 6: text_fx(t.x + rnd(-6, 6), t.y - t.r - t.hop, str(int(round(dmg))), C_CREAM)
 	if t.hp <= 0:
 		kill(t)
+		if src.side != t.side and not t.summon: _q("kill:" + src.id, 1, src.side)
 		# a Lv3 courier leaps again after each takedown
 		if src.id == "courier" and src.lv == 3 and src.alive: src.leaps = 1
 
@@ -921,6 +949,7 @@ func kill(u: Dictionary) -> void:
 		for o in G.units:
 			if o.alive and o.li == u.li and o.side != u.side and _dist(o, u) <= R:
 				hit(u, o, u.boom)
+				_q("blast", 1, u.side)
 
 func _haptic(ms: int) -> void:
 	if Save.setting("haptics"):
@@ -940,7 +969,21 @@ func dust(x: float, y: float, s: float) -> void:
 
 func lane_flag(li: int) -> void:
 	G.fx.append({"k": "flag", "li": li, "t": 99.0, "m": 99.0, "res": G.result[li]})
-	if G.result[li] == "p": G.stats.lanes += 1
+	if G.result[li] != "p": return
+	G.stats.lanes += 1
+	# quest lanes need a fight: an empty rival lane is a free win
+	var mine: Array = G.lanes[li].p
+	var theirs: int = G.lanes[li].b.size()
+	if theirs == 0: return
+	for c in mine: _q("lane:" + c.id)
+	if mine.size() == 4: _q("full4")
+	if mine.size() == 1 and theirs >= 2: _q("solo")
+
+## Counts toward a daily quest (see Save.QUEST_POOL); only the player's side
+## counts. Sent to Save.quest_event() when the match ends.
+func _q(key: String, n: float = 1.0, side: String = "p") -> void:
+	if side != "p" or n <= 0.0: return
+	G.stats.q[key] = G.stats.q.get(key, 0.0) + n
 
 func ring(x: float, y: float, c: Color) -> void:
 	G.fx.append({"k": "ring", "x": x, "y": y, "c": c, "t": 0.5, "m": 0.5})
@@ -966,11 +1009,13 @@ func end_round() -> void:
 		msg = L("Раунд выигран", "Round won")
 		sub = L("Всухую! Соперник теряет 2 сердца", "Sweep! Rival loses 2 hearts") if l == 2 else L("Соперник теряет сердце", "Rival loses a heart")
 		if l == 2: G.stats.sweeps += 1
+		_q("rounds")
 		Sfx.play("round_win")
 	elif b > p:
 		var l := 2 if (p == 0 and b == 3) else 1
 		G.hearts.p -= l
 		G.lastLoser = "p"
+		if G.round == 1: G.lost_r1 = true
 		msg = L("Раунд проигран", "Round lost")
 		sub = L("Всухую! Ты теряешь 2 сердца", "Swept! You lose 2 hearts") if l == 2 else L("Ты теряешь сердце", "You lose a heart")
 		G.shake = 0.6; G.shakeA = 6.0
@@ -1000,6 +1045,11 @@ func game_over() -> void:
 
 func _finish(res: String) -> void:
 	_gen += 1
+	if res == "win":
+		if G.hearts.p >= 4: _q("flawless")
+		if G.get("lost_r1", false): _q("comeback")
+	for k in G.stats.q:
+		Save.quest_event(k, int(round(G.stats.q[k])))
 	Save.quest_event("lanes6", G.stats.lanes)
 	Save.quest_event("kills25", G.stats.kills)
 	Save.quest_event("fuse", G.stats.fuses)
