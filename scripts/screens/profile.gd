@@ -33,14 +33,14 @@ func build() -> void:
 	# avatar choice
 	c.add_child(UI.label(L("Аватар", "Avatar"), 30, UI.INK, UI.title_font()))
 	var g := GridContainer.new()
-	g.columns = 4
+	g.columns = 5
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 10)
 	for id in Critters.IDS:
 		var b := Button.new()
 		b.flat = true
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 140)
+		b.custom_minimum_size = Vector2(0, 120)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var a = AV.AvatarView.new()
 		a.id = id

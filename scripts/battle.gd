@@ -21,6 +21,15 @@ const U := {
 	"bees": {"hp": 150, "dmg": 21, "rate": 0.7, "range": 14, "spd": 78, "size": 0.72, "perk": "five"},
 	"cactus": {"hp": 230, "dmg": 30, "rate": 1.0, "range": 32, "spd": 0, "size": 1.15, "perk": "scald"},
 	"moth": {"hp": 100, "dmg": 10, "rate": 1.0, "range": 100, "spd": 34, "size": 1.0, "perk": "curse2"},
+	"courier": {"hp": 110, "dmg": 17, "rate": 0.6, "range": 18, "spd": 70, "size": 0.95, "perk": "leap"},
+	"biker": {"hp": 210, "dmg": 24, "rate": 1.4, "range": 22, "spd": 34, "size": 1.25, "perk": "charge"},
+	"hacker": {"hp": 85, "dmg": 0, "rate": 4.0, "range": 140, "spd": 22, "size": 1.0, "perk": "drones"},
+	"coach": {"hp": 150, "dmg": 13, "rate": 1.3, "range": 130, "spd": 26, "size": 1.1, "perk": "haste"},
+	"paparazzi": {"hp": 90, "dmg": 13, "rate": 1.5, "range": 175, "spd": 26, "size": 1.0, "perk": "stun"},
+	"lineman": {"hp": 120, "dmg": 15, "rate": 1.3, "range": 120, "spd": 26, "size": 1.05, "perk": "chain"},
+	"pyro": {"hp": 120, "dmg": 14, "rate": 1.6, "range": 105, "splash": 30, "spd": 22, "size": 1.05, "perk": "boom"},
+	# summoned by the hacker, never a card
+	"drone": {"hp": 36, "dmg": 7, "rate": 0.8, "range": 70, "spd": 64, "size": 0.55, "perk": ""},
 }
 const TXT := {
 	"golem": ["Танк со щитом. На 3 ур. бьёт током атакующих.", "Shield tank. Lv3 shocks attackers."],
@@ -31,19 +40,37 @@ const TXT := {
 	"bees": ["Трое зомби. На 3 ур. их пятеро.", "Three zombies. Lv3 is five."],
 	"cactus": ["Не двигается. Бьёт всех, кто подошёл.", "Never moves. Punches what comes close."],
 	"moth": ["Слизь замедляет атаки. На 3 ур. бьёт двоих.", "Goo slows attacks. Lv3 hits two."],
+	"courier": ["Прыгает к дальнему врагу. На 3 ур. прыгает снова.", "Leaps at the farthest foe. Lv3 leaps again."],
+	"biker": ["Разгон: первый удар ×2 и отбрасывает.", "Charges: first hit ×2 and knocks back."],
+	"hacker": ["Сам не бьёт, запускает дронов.", "Doesn't fight, launches drones."],
+	"coach": ["Мячи и свисток: линия бьёт на 25% чаще.", "Dodgeballs; whistle: lane attacks 25% faster."],
+	"paparazzi": ["Вспышка оглушает. На 3 ур. — всех рядом.", "Flash stuns. Lv3 stuns everyone nearby."],
+	"lineman": ["Молния бьёт ещё одного. На 3 ур. — двоих.", "Lightning jumps to one more. Lv3: two."],
+	"pyro": ["Петарды по площади. Взрывается при гибели.", "Firecrackers hit an area. Explodes when downed."],
+	"drone": ["Дрон хакера.", "The hacker's drone."],
 }
-const NAME_EN := {"golem": "Riot Cop", "frog": "Ronin-2000", "owl": "Wasteland Gunner", "tort": "Amp Punk", "witch": "Crystal Guru", "bees": "Zombie Bullies", "cactus": "Vending Bot", "moth": "Mad Scientist"}
+const NAME_EN := {"golem": "Riot Cop", "frog": "Ronin-2000", "owl": "Wasteland Gunner", "tort": "Amp Punk", "witch": "Crystal Guru", "bees": "Zombie Bullies", "cactus": "Vending Bot", "moth": "Mad Scientist",
+	"courier": "Parkour Courier", "biker": "Biker", "hacker": "Hacker", "coach": "Gym Coach", "paparazzi": "Paparazzo", "lineman": "Lineman", "pyro": "Fireworks Gramps", "drone": "Drone"}
+const ROLE_EN := {"golem": "Shield tank", "frog": "Fast fighter", "owl": "Sniper", "tort": "Area artillery", "witch": "Healer", "bees": "Swarm", "cactus": "Lane anchor", "moth": "Curses",
+	"courier": "Backline diver", "biker": "Battering ram", "hacker": "Drone summoner", "coach": "Support", "paparazzi": "Stunner", "lineman": "Chain lightning", "pyro": "Demolition", "drone": "Summon"}
 const T := {
 	"clover": {"own": true, "ru": "Клевер", "en": "Lucky Clover", "tru": "Щит линии: +30% здоровья.", "ten": "Shield your lane: +30% HP."},
 	"sauce": {"own": true, "ru": "Острый соус", "en": "Hot Sauce", "tru": "Твоя линия бьёт на 35% быстрее.", "ten": "Your lane attacks 35% faster."},
-	"jar": {"own": false, "ru": "Банка молний", "en": "Thunder Jar", "tru": "Лучший боец соперника в линии теряет уровень.", "ten": "Rival's best in a lane drops a level."},
+	"jar": {"own": false, "ru": "Банка молний", "en": "Thunder Jar", "tru": "Лучший враг в линии теряет уровень; 1 ур. — исчезает.", "ten": "Rival's best in a lane drops a level; Lv1 vanishes."},
 }
 const LV := [0.0, 1.0, 2.2, 5.0]
-const ROW := {"bees": 0, "frog": 0, "golem": 0, "cactus": 0, "owl": 1, "tort": 2, "witch": 2, "moth": 2}
-const KEEP := {"owl": 150, "tort": 115, "moth": 85, "witch": 70}
+const ROW := {"bees": 0, "frog": 0, "golem": 0, "cactus": 0, "courier": 0, "biker": 0, "owl": 1, "coach": 1, "lineman": 1, "pyro": 1, "drone": 1,
+	"tort": 2, "witch": 2, "moth": 2, "paparazzi": 2, "hacker": 2}
+const KEEP := {"owl": 150, "tort": 115, "moth": 85, "witch": 70, "paparazzi": 130, "lineman": 90, "coach": 100, "hacker": 140, "pyro": 75, "drone": 45}
+## Fighters per match: with 15 unlocked, a random 8 keep fusing as frequent as before.
+const ROSTER_SIZE := 8
+const LEAP_T := 0.55
 
 static func unit_name(id: String) -> String:
 	return Critters.NAME[id] if Save.lang() == "ru" else NAME_EN[id]
+
+static func unit_role(id: String) -> String:
+	return Critters.ROLE[id] if Save.lang() == "ru" else ROLE_EN[id]
 
 static func unit_text(id: String) -> String:
 	return TXT[id][0] if Save.lang() == "ru" else TXT[id][1]
@@ -108,7 +135,10 @@ func _build_ui() -> void:
 	var hud := UI.hbox(8)
 	var left := UI.vbox(2)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_child(UI.label(Save.d.name, 26, Color("#1557b8"), UI.title_font()))
+	var my_name := UI.label(Save.d.name, 26, Color("#1557b8"), UI.title_font())
+	my_name.clip_text = true
+	my_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	left.add_child(my_name)
 	hearts_p = UI.hbox(3)
 	left.add_child(hearts_p)
 	hud.add_child(left)
@@ -120,6 +150,8 @@ func _build_ui() -> void:
 	var right := UI.vbox(2)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var on := UI.label(opp.get("name", "Rival"), 26, Color("#b3122f"), UI.title_font(), HORIZONTAL_ALIGNMENT_RIGHT)
+	on.clip_text = true
+	on.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	right.add_child(on)
 	hearts_b = UI.hbox(3)
 	hearts_b.alignment = BoxContainer.ALIGNMENT_END
@@ -202,6 +234,9 @@ func new_game() -> void:
 		"lastLoser": "p" if randf() < 0.5 else "b", "units": [], "fx": [], "t": 0.0, "slow": 0.0, "shake": 0.0, "shakeA": 0.0, "stop": 0.0,
 		"speed": int(Save.setting("speed")), "over": false, "first": true, "result": [null, null, null], "ended": false, "surge": false,
 		"stats": {"kills": 0, "lanes": 0, "fuses": 0, "tricks": 0, "sweeps": 0}}
+	G.uid = 0
+	G.spawn = []
+	G.roster = _pick_roster()
 	for i in 3:
 		G.lanes.append({"p": [], "b": [], "buf": {"p": {"sh": 0.0, "ha": 0.0}, "b": {"sh": 0.0, "ha": 0.0}}})
 	speed_btn.text = L("Скорость", "Speed") + " %dx" % G.speed
@@ -209,8 +244,15 @@ func new_game() -> void:
 	start_draft()
 
 func card_ids() -> Array:
-	# the shared pool draws from the player's unlocked characters
-	return Save.unlocked()
+	# the shared pool draws from this match's roster of the player's unlocked fighters
+	var r: Array = G.get("roster", [])
+	return r if not r.is_empty() else Save.unlocked()
+
+func _pick_roster() -> Array:
+	var all: Array = Save.unlocked()
+	if all.size() <= ROSTER_SIZE: return all
+	all.shuffle()
+	return all.slice(0, ROSTER_SIZE)
 
 func start_draft() -> void:
 	G.phase = "draft"
@@ -226,9 +268,9 @@ func start_draft() -> void:
 	G.surge = surge
 	G.first = false
 	G.pool = []
-	var weights := {"golem": 1.0, "frog": 1.0, "owl": 1.0, "tort": 1.0, "witch": 0.9, "bees": 1.0, "cactus": 0.8, "moth": 0.9}
+	var weights := {"witch": 0.9, "cactus": 0.8, "moth": 0.9, "hacker": 0.9}
 	var avail := {}
-	for id in card_ids(): avail[id] = weights[id]
+	for id in card_ids(): avail[id] = weights.get(id, 1.0)
 	for i in n:
 		if randf() < 0.24:
 			G.pool.append({"kind": "t", "id": _pick_w({"clover": 1.0, "sauce": 1.0, "jar": 1.1}), "lv": 1, "taken": ""})
@@ -353,8 +395,12 @@ func _lvl_mult(side: String, id: String) -> float:
 	return Save.level_mult(lvl)
 
 # ---------------- player input ----------------
+func _my_turn() -> bool:
+	# G.turn == order.size() during the short "Brawl!" pause before the fight
+	return G.phase == "draft" and G.turn < G.order.size() and G.order[G.turn] == "p"
+
 func card_click(i: int) -> void:
-	if G.phase != "draft" or G.order[G.turn] != "p": return
+	if not _my_turn() or i < 0 or i >= G.pool.size(): return
 	var c: Dictionary = G.pool[i]
 	if c.taken != "": return
 	var legal := false
@@ -377,7 +423,7 @@ func _board_input(e: InputEvent) -> void:
 	# and InputEventScreenTouch is not routed to gui_input, so mouse clicks are the only signal.
 	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 		return
-	if G.phase != "draft" or G.sel == -1 or G.order[G.turn] != "p": return
+	if not _my_turn() or G.sel < 0 or G.sel >= G.pool.size(): return
 	var li := clampi(int(floor(e.position.x / (W / 3.0))), 0, 2)
 	var c: Dictionary = G.pool[G.sel]
 	if not can_place("p", c, li):
@@ -420,6 +466,11 @@ func bot_choice() -> Dictionary:
 				if pp == 0 and bp == 0: v += 0.7
 				if c.id == "tort" and G.lanes[li].p.any(func(u): return u.id == "bees"): v += 0.5
 				if c.id == "owl" and G.lanes[li].p.any(func(u): return u.id == "cactus"): v += 0.4
+				var pl: Array = G.lanes[li].p
+				if (c.id == "pyro" or c.id == "lineman" or c.id == "tort") and pl.size() >= 3: v += 0.4
+				if c.id == "paparazzi" and pl.any(func(u): return u.id == "golem" or u.id == "biker" or u.id == "cactus"): v += 0.3
+				if c.id == "courier" and pl.any(func(u): return ROW[u.id] == 2): v += 0.4
+				if c.id == "coach" and G.lanes[li].b.size() >= 2: v += 0.3
 			v += rnd(0.0, noise)
 			if best.is_empty() or v > best.v: best = {"i": i, "li": li, "v": v}
 	return best
@@ -483,6 +534,7 @@ func start_battle() -> void:
 	G.t = 0.0
 	G.heal_count = {}
 	G.ended = false
+	G.spawn = []
 	_clear_units()
 	_render_hud()
 	_render_pool()
@@ -491,22 +543,12 @@ func start_battle() -> void:
 			var lane: Dictionary = G.lanes[li]
 			for sl in slots(li, side, lane[side]):
 				var u: Dictionary = sl.u
-				var d: Dictionary = U[u.id]
 				var m: float = LV[u.lv] * _lvl_mult(side, u.id)
 				var n := (5 if u.lv == 3 else 3) if u.id == "bees" else 1
 				for j in n:
 					var x: float = sl.x + ((j - (n - 1) / 2.0) * 10.0 * S if n > 1 else 0.0)
-					var hp: float = d.hp * m * (1.0 + lane.buf[side].sh) / n
-					var rate: float = d.rate / (1.0 + lane.buf[side].ha)
-					var unit := {"id": u.id, "lv": u.lv, "side": side, "li": li, "x": x, "y": sl.y + (rnd(-6, 6) * S if n > 1 else 0.0),
-						"hp": hp, "max": hp, "dmg": d.get("dmg", 0) * m / n, "heal": d.get("heal", 0) * m, "cd": rnd(0.2, 0.7), "rate": rate,
-						"range": d.range * S, "spd": d.spd * S, "r": 18.0 * S * d.size * (1.0 + 0.12 * (u.lv - 1)), "flash": 0.0, "curse": 0.0,
-						"alive": true, "ph": randf() * 6.0, "aD": minf(0.9, rate * 0.85), "moving": false, "ready": 0.0, "hitT": -99.0, "lastAtk": -99.0, "dustT": 0.0}
-					var v := CritterView.new()
-					v.id = u.id; v.lv = u.lv; v.side = side; v.r = unit.r; v.auto_time = false
-					units_layer.add_child(v)
-					unit.v = v
-					G.units.append(unit)
+					var y: float = sl.y + (rnd(-6, 6) * S if n > 1 else 0.0)
+					G.units.append(_make_unit(u.id, u.lv, side, li, x, y, m, n))
 	for li in 3:
 		var p: int = G.lanes[li].p.size()
 		var b: int = G.lanes[li].b.size()
@@ -514,6 +556,28 @@ func start_battle() -> void:
 		if G.result[li] != null: lane_flag(li)
 	_set_prompt(L("Драка…", "Brawling…"), false)
 	Sfx.play("whoosh")
+
+## One fighter on the board (n > 1 splits a swarm card into bodies).
+func _make_unit(id: String, lv: int, side: String, li: int, x: float, y: float, m: float, n: int = 1) -> Dictionary:
+	var d: Dictionary = U[id]
+	var buf: Dictionary = G.lanes[li].buf[side]
+	var hp: float = d.hp * m * (1.0 + buf.sh) / n
+	var rate: float = d.rate / (1.0 + buf.ha)
+	G.uid += 1
+	var unit := {"uid": G.uid, "id": id, "lv": lv, "side": side, "li": li, "x": x, "y": y,
+		"hp": hp, "max": hp, "dmg": d.get("dmg", 0) * m / n, "heal": d.get("heal", 0) * m, "cd": rnd(0.2, 0.7), "rate": rate,
+		"range": d.range * S, "spd": d.spd * S, "r": 18.0 * S * d.size * (1.0 + 0.12 * (lv - 1)), "flash": 0.0, "curse": 0.0,
+		"alive": true, "ph": randf() * 6.0, "aD": minf(0.9, rate * 0.85), "moving": false, "ready": 0.0, "hitT": -99.0, "lastAtk": -99.0, "dustT": 0.0,
+		"stun": 0.0, "immT": 0.0, "leapT": -1.0, "leaps": 1 if id == "courier" else 0, "hop": 0.0, "bonus": 1.0, "boost": 1.0,
+		"charged": false, "charging": false, "owner": -1, "fly": id == "drone", "summon": id == "drone",
+		"boom": 40.0 * m if id == "pyro" else 0.0, "haste": 0.0, "whistleT": rnd(0.2, 0.5)}
+	if id == "hacker": unit.cd = 0.6
+	var v := CritterView.new()
+	v.id = id; v.lv = lv; v.side = side; v.r = unit.r; v.auto_time = false
+	v.position = Vector2(x, y)
+	units_layer.add_child(v)
+	unit.v = v
+	return unit
 
 func _nearest(u: Dictionary, arr: Array) -> Dictionary:
 	var best := {}
@@ -529,15 +593,35 @@ func _dist(a: Dictionary, b: Dictionary) -> float:
 func step(dt: float) -> void:
 	G.t += dt
 	var us: Array = G.units
+	# whistle aura: the best coach in a lane speeds up his side of it
+	var haste := {}
+	for u in us:
+		if u.alive and u.id == "coach" and u.stun <= 0:
+			var key := "%d%s" % [u.li, u.side]
+			haste[key] = maxf(haste.get(key, 0.0), 0.4 if u.lv == 3 else 0.25)
 	for u in us:
 		if not u.alive: continue
 		u.moving = false
 		u.ready = 0.0
+		u.charging = false
 		u.flash = maxf(0.0, u.flash - dt)
 		u.curse = maxf(0.0, u.curse - dt)
-		u.cd -= dt * (0.6 if u.curse > 0 else 1.0)
+		if u.leapT >= 0.0:
+			_leap_step(u, dt)
+			continue
+		if u.stun > 0:
+			u.stun -= dt
+			continue
+		u.haste = haste.get("%d%s" % [u.li, u.side], 0.0)
+		u.cd -= dt * (0.6 if u.curse > 0 else 1.0) * (1.0 + u.haste)
 		var foes := us.filter(func(o): return o.alive and o.li == u.li and o.side != u.side)
 		if foes.is_empty(): continue
+		if u.id == "coach":
+			u.whistleT -= dt
+			if u.whistleT <= 0:
+				u.whistleT = 2.6
+				G.fx.append({"k": "ring", "x": u.x, "y": u.y, "c": Color("#fff6b0"), "t": 0.5, "m": 0.5})
+				if G.t < 1.0: Sfx.play("whistle")
 		if u.id == "witch":
 			var al := us.filter(func(o): return o.alive and o.side == u.side and o.li == u.li and o.hp < o.max)
 			al.sort_custom(func(a, b): return a.hp / a.max < b.hp / b.max)
@@ -548,13 +632,15 @@ func step(dt: float) -> void:
 			if u.cd <= 0 and in_r.size() > 0:
 				u.cd = u.rate; u.lastAtk = G.t
 				for t in in_r.slice(0, 2 if u.lv == 3 else 1):
-					var key := str(us.find(t))
+					var key := str(t.uid)
 					var c: int = G.heal_count.get(key, 0)
 					var h: float = u.heal * pow(0.65, c)
 					G.heal_count[key] = c + 1
 					t.hp = minf(t.max, t.hp + h)
 					G.fx.append({"k": "heal", "x1": u.x, "y1": u.y, "x2": t.x, "y2": t.y, "t": 0.45, "m": 0.45})
 					text_fx(t.x, t.y - t.r, "+%d" % round(h), Color("#9dff8a"))
+			continue
+		if u.id == "courier" and u.leaps > 0 and G.t > 0.35 and _start_leap(u, foes):
 			continue
 		var tg := _nearest(u, foes)
 		var d := _dist(tg, u)
@@ -568,44 +654,73 @@ func step(dt: float) -> void:
 				u.moving = true
 				u.x += dx / dd * u.spd * 0.3 * dt
 				u.y = ny
+		if u.id == "hacker":
+			_hacker_step(u, tg, d, dt)
+			continue
 		# Separation keeps bodies (a.r + b.r) * 0.9 apart, so big melee units
 		# (Lv2-3 cop, vending bot) could never close to range + target radius.
 		# Touching distance always counts as in reach.
 		var reach: float = maxf(u.range + tg.r, (u.r + tg.r) * 0.9 + 4.0 * S)
 		if d > reach:
-			if u.spd > 0: _move(u, tg, dt)
+			if u.spd > 0:
+				if u.id == "biker":
+					# a long enough run-up arms the ram
+					if not u.charged and d > reach + 60.0 * S:
+						u.charged = true
+						Sfx.play("rev")
+					u.boost = 2.4 if u.charged else 1.0
+					u.charging = u.charged
+				_move(u, tg, dt)
 			continue
+		u.boost = 1.0
 		if u.cd > 0:
 			if u.cd < u.aD * 0.45: u.ready = 1.0 - u.cd / (u.aD * 0.45)
 			continue
 		u.cd = u.rate; u.lastAtk = G.t
 		var melee: bool = U[u.id].range < 40
 		if melee:
-			hit(u, tg, u.dmg)
-		elif u.id == "tort":
-			var R: float = U.tort.splash * S * (1.6 if u.lv == 3 else 1.0)
-			G.fx.append({"k": "shell", "x1": u.x, "y1": u.y, "x2": tg.x, "y2": tg.y, "t": 0.5, "m": 0.5, "R": R, "src": u, "side": u.side, "li": u.li, "dmg": u.dmg, "done": false})
+			var dmg: float = u.dmg * u.bonus
+			u.bonus = 1.0
+			if u.id == "biker" and u.charged:
+				u.charged = false
+				dmg *= 2.0
+				_knock(tg, u, 34.0 * S)
+				if u.lv == 3: _stun(tg, 0.9)
+				G.shake = maxf(G.shake, 0.2); G.shakeA = maxf(G.shakeA, 6.0)
+			hit(u, tg, dmg)
+		elif u.id == "tort" or u.id == "pyro":
+			var R: float = U[u.id].splash * S * ((1.6 if u.id == "tort" else 1.4) if u.lv == 3 else 1.0)
+			G.fx.append({"k": "shell", "x1": u.x, "y1": u.y, "x2": tg.x, "y2": tg.y, "t": 0.5, "m": 0.5, "R": R, "src": u, "side": u.side, "li": u.li, "dmg": u.dmg, "done": false, "pyro": u.id == "pyro"})
+			if u.id == "pyro": Sfx.play("crackle")
+		elif u.id == "lineman":
+			_chain(u, tg, foes)
 		else:
 			var ts := [tg]
-			if u.id == "owl" and u.lv == 3:
-				var rest := foes.filter(func(o): return o != tg)
-				rest.sort_custom(func(a, b): return _dist(a, tg) < _dist(b, tg))
+			if (u.id == "owl" or u.id == "moth") and u.lv == 3:
+				var rest := foes.filter(func(o): return o.uid != tg.uid)
+				if u.id == "owl": rest.sort_custom(func(a, b): return _dist(a, tg) < _dist(b, tg))
 				if rest.size() > 0: ts.append(rest[0])
-			if u.id == "moth" and u.lv == 3:
-				var rest2 := foes.filter(func(o): return o != tg)
-				if rest2.size() > 0: ts.append(rest2[0])
+			var kind: String = {"owl": "arrow", "moth": "hex", "coach": "ball", "paparazzi": "flash", "drone": "laser"}.get(u.id, "arrow")
 			for t in ts:
 				hit(u, t, u.dmg)
-				G.fx.append({"k": "arrow" if u.id == "owl" else "hex", "x1": u.x, "y1": u.y, "x2": t.x, "y2": t.y, "t": 0.22, "m": 0.22})
+				G.fx.append({"k": kind, "x1": u.x, "y1": u.y - u.hop, "x2": t.x, "y2": t.y, "t": 0.22, "m": 0.22, "side": u.side})
 				if u.id == "moth": t.curse = 2.5
-			Sfx.play("shot" if u.id == "owl" else "goo")
+				if u.id == "paparazzi": _stun(t, 0.9 if u.lv == 3 else 0.7)
+			if u.id == "paparazzi" and u.lv == 3:
+				for o in foes:
+					if o.uid != tg.uid and _dist(o, tg) <= 50.0 * S: _stun(o, 0.9)
+			Sfx.play({"owl": "shot", "moth": "goo", "coach": "ball", "paparazzi": "flash", "drone": "beep"}.get(u.id, "shot"))
+	# summons join once the loop is done
+	if not G.spawn.is_empty():
+		us.append_array(G.spawn)
+		G.spawn.clear()
 	# separation
 	for i in us.size():
 		var a: Dictionary = us[i]
-		if not a.alive: continue
+		if not a.alive or a.leapT >= 0.0: continue
 		for j in range(i + 1, us.size()):
 			var b: Dictionary = us[j]
-			if not b.alive or b.li != a.li: continue
+			if not b.alive or b.li != a.li or b.leapT >= 0.0 or b.fly != a.fly: continue
 			var dx: float = b.x - a.x
 			var dy: float = b.y - a.y
 			var dd := maxf(0.001, Vector2(dx, dy).length())
@@ -627,7 +742,7 @@ func step(dt: float) -> void:
 			for o in us:
 				if o.alive and o.li == f.li and o.side != f.side and Vector2(o.x - f.x2, o.y - f.y2).length() <= f.R:
 					hit(f.src, o, f.dmg)
-			G.fx.append({"k": "boom", "x": f.x2, "y": f.y2, "R": f.R, "t": 0.35, "m": 0.35})
+			G.fx.append({"k": "boom", "x": f.x2, "y": f.y2, "R": f.R, "t": 0.35, "m": 0.35, "c": Color(1, 0.4, 0.25) if f.get("pyro", false) else Color(1, 0.62, 0.26)})
 			G.shake = maxf(G.shake, 0.18); G.shakeA = maxf(G.shakeA, 4.5); G.stop = maxf(G.stop, 0.05)
 			for i in 5: dust(f.x2 + rnd(-f.R, f.R) * 0.7, f.y2 + rnd(-4, 4), f.R * 0.5)
 			Sfx.play("boom")
@@ -642,7 +757,7 @@ func step(dt: float) -> void:
 	if G.t > 30:
 		for li in 3:
 			if G.result[li] == null:
-				var hp := func(s): return us.filter(func(o): return o.alive and o.li == li and o.side == s).reduce(func(acc, o): return acc + o.hp / o.max, 0.0)
+				var hp := func(s): return us.filter(func(o): return o.alive and o.li == li and o.side == s and not o.summon).reduce(func(acc, o): return acc + o.hp / o.max, 0.0)
 				var a: float = hp.call("p")
 				var b: float = hp.call("b")
 				G.result[li] = "d" if absf(a - b) < 0.05 else ("p" if a > b else "b")
@@ -656,20 +771,117 @@ func _move(u: Dictionary, t: Dictionary, dt: float) -> void:
 	u.moving = true
 	u.dustT -= dt
 	if u.dustT <= 0:
-		u.dustT = 0.1 if u.id == "frog" else 0.2
+		u.dustT = 0.1 if (u.id == "frog" or u.boost > 1.0) else 0.2
 		dust(u.x, u.y + u.r * 0.95, u.r)
 	var dx: float = t.x - u.x
 	var dy: float = t.y - u.y
 	var d := maxf(0.001, Vector2(dx, dy).length())
-	u.x += dx / d * u.spd * dt
-	u.y += dy / d * u.spd * dt
+	u.x += dx / d * u.spd * u.boost * dt
+	u.y += dy / d * u.spd * u.boost * dt
+
+## Courier: jump over the front line to the farthest foe.
+func _start_leap(u: Dictionary, foes: Array) -> bool:
+	var far := {}
+	var fd := 70.0 * S
+	for o in foes:
+		var dd := _dist(o, u)
+		if dd > fd: fd = dd; far = o
+	if far.is_empty(): return false
+	u.leaps -= 1
+	u.leapT = 0.0
+	u.leapTg = far
+	u.lx0 = u.x; u.ly0 = u.y
+	dust(u.x, u.y + u.r * 0.95, u.r)
+	Sfx.play("whoosh")
+	return true
+
+func _leap_step(u: Dictionary, dt: float) -> void:
+	var tg: Dictionary = u.leapTg
+	u.leapT += dt
+	var q := minf(1.0, u.leapT / LEAP_T)
+	var dx: float = tg.x - u.lx0
+	var dy: float = tg.y - u.ly0
+	var dd := maxf(0.001, Vector2(dx, dy).length())
+	var gap: float = minf(dd, (u.r + tg.r) * 0.95)
+	u.x = lerpf(u.lx0, tg.x - dx / dd * gap, q)
+	u.y = lerpf(u.ly0, tg.y - dy / dd * gap, q)
+	u.hop = sin(q * PI) * 70.0 * S
+	if q >= 1.0:
+		u.leapT = -1.0
+		u.hop = 0.0
+		u.bonus = 1.6
+		u.cd = minf(u.cd, 0.05)
+		for i in 3: dust(u.x + rnd(-8, 8) * S, u.y + u.r * 0.95, u.r)
+		G.shake = maxf(G.shake, 0.1); G.shakeA = maxf(G.shakeA, 3.0)
+		Sfx.play("place")
+
+## Hacker: keeps back and launches drones (2, Lv3: 3) that fight for him.
+func _hacker_step(u: Dictionary, tg: Dictionary, d: float, dt: float) -> void:
+	if d > u.range + tg.r: _move(u, tg, dt)
+	var cap := 3 if u.lv == 3 else 2
+	var mine := 0
+	for o in G.units:
+		if o.alive and o.owner == u.uid: mine += 1
+	for o in G.spawn:
+		if o.owner == u.uid: mine += 1
+	if mine >= cap:
+		u.cd = maxf(u.cd, u.rate * 0.5)
+		return
+	if u.cd > 0:
+		if u.cd < u.aD * 0.45: u.ready = 1.0 - u.cd / (u.aD * 0.45)
+		return
+	u.cd = u.rate; u.lastAtk = G.t
+	var m: float = (1.0 + 0.6 * (u.lv - 1)) * _lvl_mult(u.side, "hacker")
+	var fwd := -1.0 if u.side == "p" else 1.0
+	var dr := _make_unit("drone", u.lv, u.side, u.li, u.x + rnd(-10, 10) * S, u.y + fwd * u.r * 1.3, m)
+	dr.owner = u.uid
+	dr.cd = 0.5
+	G.spawn.append(dr)
+	ring(dr.x, dr.y, Color("#5dff7a"))
+	Sfx.play("beep")
+
+## Lineman: the bolt jumps to the nearest unhit foe (Lv3: twice) at 60%.
+func _chain(u: Dictionary, tg: Dictionary, foes: Array) -> void:
+	var pts := [Vector2(u.x, u.y - u.r * 0.4), Vector2(tg.x, tg.y - tg.r * 0.3)]
+	var done := {tg.uid: true}
+	hit(u, tg, u.dmg)
+	var last := tg
+	for j in (2 if u.lv == 3 else 1):
+		var nb := {}
+		var bd := 90.0 * S
+		for o in foes:
+			if not o.alive or done.has(o.uid): continue
+			var dd := _dist(o, last)
+			if dd <= bd: bd = dd; nb = o
+		if nb.is_empty(): break
+		done[nb.uid] = true
+		hit(u, nb, u.dmg * 0.6)
+		pts.append(Vector2(nb.x, nb.y - nb.r * 0.3))
+		last = nb
+	G.fx.append({"k": "bolt", "pts": pts, "t": 0.25, "m": 0.25})
+	Sfx.play("zap")
+
+func _stun(t: Dictionary, sec: float) -> void:
+	if not t.alive or G.t < t.immT: return
+	t.stun = maxf(t.stun, sec)
+	# a short immunity after each stun, so nobody gets locked down for good
+	t.immT = G.t + sec + 1.5
+
+func _knock(t: Dictionary, src: Dictionary, dist: float) -> void:
+	if not t.alive or t.spd <= 0: return
+	var dx: float = t.x - src.x
+	var dy: float = t.y - src.y
+	var dd := maxf(0.001, Vector2(dx, dy).length())
+	t.x += dx / dd * dist
+	t.y = clampf(t.y + dy / dd * dist, t.r, H - t.r)
+	dust(t.x, t.y + t.r * 0.95, t.r)
 
 func hit(src: Dictionary, t: Dictionary, dmg: float) -> void:
 	if not t.alive: return
 	t.hp -= dmg
 	t.flash = 0.12
 	t.hitT = G.t
-	var heavy: bool = dmg >= 24 or src.id == "golem" or src.id == "cactus"
+	var heavy: bool = dmg >= 24 or src.id == "golem" or src.id == "cactus" or src.id == "biker"
 	spark(t.x, t.y - t.r * 0.3, 1.4 if heavy else 1.0, src.id)
 	if heavy:
 		G.shake = maxf(G.shake, 0.14); G.shakeA = maxf(G.shakeA, 6.0 if dmg >= 50 else 3.5); G.stop = maxf(G.stop, 0.055)
@@ -680,24 +892,43 @@ func hit(src: Dictionary, t: Dictionary, dmg: float) -> void:
 		src.hp -= dmg * 0.3
 		src.flash = 0.12
 		if src.hp <= 0: kill(src)
-	if dmg >= 6: text_fx(t.x + rnd(-6, 6), t.y - t.r, str(int(round(dmg))), C_CREAM)
-	if t.hp <= 0: kill(t)
+	if dmg >= 6: text_fx(t.x + rnd(-6, 6), t.y - t.r - t.hop, str(int(round(dmg))), C_CREAM)
+	if t.hp <= 0:
+		kill(t)
+		# a Lv3 courier leaps again after each takedown
+		if src.id == "courier" and src.lv == 3 and src.alive: src.leaps = 1
 
 func kill(u: Dictionary) -> void:
 	if not u.alive: return
 	u.alive = false
 	u.deadT = G.t
+	u.hop = 0.0
+	u.leapT = -1.0
 	G.stop = maxf(G.stop, 0.08); G.shake = maxf(G.shake, 0.12); G.shakeA = maxf(G.shakeA, 3.0)
-	if u.side == "b": G.stats.kills += 1
+	if u.side == "b" and not u.summon: G.stats.kills += 1
 	Sfx.play("pop")
 	_haptic(30)
+	if u.id == "hacker":
+		# the drones go down with their pilot
+		for o in G.units + G.spawn:
+			if o.alive and o.owner == u.uid: kill(o)
+	if u.id == "pyro" and u.boom > 0:
+		var R: float = (75.0 if u.lv == 3 else 55.0) * S
+		G.fx.append({"k": "boom", "x": u.x, "y": u.y, "R": R, "t": 0.4, "m": 0.4, "c": Color(1, 0.4, 0.25)})
+		burst(u.x, u.y, Color("#ffd23a"), 10)
+		G.shake = maxf(G.shake, 0.25); G.shakeA = maxf(G.shakeA, 7.0)
+		Sfx.play("boom")
+		for o in G.units:
+			if o.alive and o.li == u.li and o.side != u.side and _dist(o, u) <= R:
+				hit(u, o, u.boom)
 
 func _haptic(ms: int) -> void:
 	if Save.setting("haptics"):
 		Input.vibrate_handheld(ms)
 
 func spark(x: float, y: float, k: float, id: String) -> void:
-	var col: Color = {"tort": Color("#ffb03a"), "moth": Color("#7dff6a"), "golem": Color("#9ff6ff"), "frog": Color("#ff9cf5")}.get(id, Color("#fff6b0"))
+	var col: Color = {"tort": Color("#ffb03a"), "moth": Color("#7dff6a"), "golem": Color("#9ff6ff"), "frog": Color("#ff9cf5"), "courier": Color("#ff9cf5"),
+		"lineman": Color("#9ff6ff"), "pyro": Color("#ffb03a"), "paparazzi": Color("#ffffff"), "drone": Color("#9dffea")}.get(id, Color("#fff6b0"))
 	G.fx.append({"k": "spark", "x": x, "y": y, "t": 0.22, "m": 0.22, "s": k, "c": col, "a": randf() * TAU})
 	for i in 4:
 		var a := randf() * TAU
@@ -826,7 +1057,10 @@ func _rebuild_plan(fuse_at: Dictionary = {}) -> void:
 	for li in 3:
 		for side in ["p", "b"]:
 			for u in G.lanes[li][side]:
-				Frames.want(Frames.get_combo(u.id, u.lv, 18.0 * S * U[u.id].size * (1.0 + 0.12 * (u.lv - 1)) * clampf(absf(get_global_transform_with_canvas().get_scale().x), 1.0, 1.5)))
+				var bs := clampf(absf(get_global_transform_with_canvas().get_scale().x), 1.0, 1.5)
+				Frames.want(Frames.get_combo(u.id, u.lv, 18.0 * S * U[u.id].size * (1.0 + 0.12 * (u.lv - 1)) * bs))
+				if u.id == "hacker":
+					Frames.want(Frames.get_combo("drone", u.lv, 18.0 * S * U.drone.size * (1.0 + 0.12 * (u.lv - 1)) * bs))
 
 func _process(rdt: float) -> void:
 	rdt = minf(0.05, rdt)
@@ -883,6 +1117,10 @@ func _update_battle_views() -> void:
 				v.visible = false
 				continue
 			anim = "death"; p = q
+		elif u.leapT >= 0.0:
+			anim = "attack"; p = 0.42 * minf(1.0, u.leapT / LEAP_T)
+		elif u.stun > 0:
+			anim = "idle"
 		elif G.t - u.hitT < 0.4:
 			anim = "hit"; p = (G.t - u.hitT) / 0.4
 		elif G.t - u.lastAtk < u.aD * 0.55:
@@ -892,6 +1130,7 @@ func _update_battle_views() -> void:
 		elif u.moving:
 			anim = "walk"
 		v.position = Vector2(u.x, u.y)
+		v.lift = u.hop
 		v.t = _time + u.ph
 		v.set_anim(anim, minf(1.0, p))
 		v.refresh()
@@ -924,6 +1163,18 @@ func _render_pool() -> void:
 		var idx: int = i
 		card.pressed.connect(func(): card_click(idx))
 		pool_grid.add_child(card)
+
+## Android back button: opens the pause menu, or closes it again.
+func on_back() -> bool:
+	if not G.get("over", false):
+		_toggle_pause()
+	return true
+
+## The app went to the background: pause so the match waits for the player.
+func on_app_paused() -> void:
+	if G.get("over", false): return
+	if pause_layer == null or not pause_layer.visible:
+		_toggle_pause()
 
 func _toggle_pause() -> void:
 	if pause_layer == null:
@@ -1058,10 +1309,31 @@ class FxLayer extends Node2D:
 						cv.begin(); cv.move(x, y); cv.line_to(x - (fx.x2 - fx.x1) * 0.12, y - (fx.y2 - fx.y1) * 0.12); cv.stroke(Color("#fff6e3"), 2.5 * S * 0.8)
 					else:
 						cv.begin(); cv.circle(x, y, 4 * S + 1); cv.fill(Color("#7dff6a") if fx.k == "hex" else Color("#ffc2ea"))
+				"ball":
+					var p := 1.0 - a
+					var x: float = fx.x1 + (fx.x2 - fx.x1) * p
+					var y: float = fx.y1 + (fx.y2 - fx.y1) * p - sin(p * PI) * 26 * S
+					cv.begin(); cv.circle(x, y, 5 * S + 1); cv.fill(Color("#e0443e")); cv.stroke(Critters.INK, 2.0)
+				"flash":
+					cv.glow(fx.x2, fx.y2 - 6 * S, (14 + (1.0 - a) * 26) * S, Color(1, 1, 0.92), a)
+					cv.glow(fx.x1, fx.y1 - 14 * S, 16 * S, Color(1, 1, 0.92), a)
+				"laser":
+					var lc := Color(0.55, 1.0, 0.9, a) if fx.side == "p" else Color(1.0, 0.45, 0.45, a)
+					cv.begin(); cv.move(fx.x1, fx.y1 - 4 * S); cv.line_to(fx.x2, fx.y2 - 4 * S); cv.stroke(lc, 2.5 * S * 0.8)
+				"bolt":
+					var pts: Array = fx.pts
+					for i in pts.size() - 1:
+						Critters.zig(cv, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, 5, 12 * S, Color(0.75, 0.97, 1.0, a), 3.0)
 				"shell":
 					var p := 1.0 - a
 					var x: float = fx.x1 + (fx.x2 - fx.x1) * p
 					var y: float = fx.y1 + (fx.y2 - fx.y1) * p - sin(p * PI) * 50 * S
+					if fx.get("pyro", false):
+						cv.glow(x, y, 12 * S, Color(1, 0.75, 0.3), 0.9)
+						cv.save(); cv.translate(x, y); cv.rotate(p * 14.0)
+						cv.begin(); cv.round_rect(-3 * S, -7 * S, 6 * S, 14 * S, 2 * S); cv.fill(Color("#e0443e")); cv.stroke(Critters.INK, 2.0)
+						cv.restore()
+						continue
 					for i in 3:
 						cv.begin(); cv.circle(x - (fx.x2 - fx.x1) * 0.04 * i, y - (fx.y2 - fx.y1) * 0.04 * i, (5 + i * 3) * S)
 						cv.stroke(Color(1, 0.69, 0.23, 1.0 - i * 0.3), 3.0)
@@ -1080,7 +1352,7 @@ class FxLayer extends Node2D:
 					cv.close()
 					cv.fill(Color(1, 1, 1, a)); cv.stroke(Color(fx.c, a), 3.0)
 				"boom":
-					cv.begin(); cv.circle(fx.x, fx.y, fx.R * (1.1 - a * 0.6)); cv.fill(Color(1, 0.62, 0.26, a))
+					cv.begin(); cv.circle(fx.x, fx.y, fx.R * (1.1 - a * 0.6)); cv.fill(Color(fx.get("c", Color(1, 0.62, 0.26)), a))
 				"flag":
 					var x: float = g.lane_x(fx.li)
 					var lbl: String = g.L("Твоя", "Yours") if fx.res == "p" else (g.L("Их", "Theirs") if fx.res == "b" else g.L("Ровно", "Even"))
@@ -1099,14 +1371,20 @@ class FxLayer extends Node2D:
 					if q <= 1.0:
 						Critters.fx(cv, u.id, u.lv, "death", q, g._time, u.x, u.y, u.r, u.side)
 	func _bars(G: Dictionary, S: float) -> void:
+		Critters.LW = 1.5
 		for u in G.units:
 			if not u.alive: continue
+			var uy: float = u.y - u.hop
 			if u.curse > 0:
-				draw_circle(Vector2(u.x + u.r * 0.8, u.y - u.r), 3 * S, Color(0.56, 0.44, 0.85, 0.8))
+				draw_circle(Vector2(u.x + u.r * 0.8, uy - u.r), 3 * S, Color(0.56, 0.44, 0.85, 0.8))
+			if u.stun > 0:
+				for i in 3:
+					var a: float = G.t * 5.0 + i * TAU / 3.0
+					Critters.star(cv, u.x + cos(a) * u.r * 0.7, uy - u.r * 1.55 + sin(a) * u.r * 0.18, 4.5 * S, 5, Color("#ffe14d"))
 			if u.hp < u.max:
 				var w: float = u.r * 2.0
-				draw_rect(Rect2(u.x - w / 2 - 1, u.y - u.r * 1.9 - 1, w + 2, 7), Critters.INK)
-				draw_rect(Rect2(u.x - w / 2, u.y - u.r * 1.9, w * maxf(0.0, u.hp / u.max), 5), Color("#3aa8ff") if u.side == "p" else Color("#ff4d6a"))
+				draw_rect(Rect2(u.x - w / 2 - 1, uy - u.r * 1.9 - 1, w + 2, 7), Critters.INK)
+				draw_rect(Rect2(u.x - w / 2, uy - u.r * 1.9, w * maxf(0.0, u.hp / u.max), 5), Color("#3aa8ff") if u.side == "p" else Color("#ff4d6a"))
 
 # ---------------- card in the draft tray ----------------
 class Card extends Button:
@@ -1123,7 +1401,8 @@ class Card extends Button:
 		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var art := Control.new()
-		art.custom_minimum_size = Vector2(0, 70)
+		# leaves room for a two-line description under the name
+		art.custom_minimum_size = Vector2(0, 60)
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(art)
 		var nm: String = Battle.unit_name(data.id) if data.kind == "u" else Battle.trick_name(data.id)
@@ -1131,8 +1410,12 @@ class Card extends Button:
 		l.clip_text = true
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		v.add_child(l)
-		var ds := UI.label(Battle.unit_text(data.id) if data.kind == "u" else Battle.trick_text(data.id), 17, Color("#5b5466"), UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+		var ds := UI.label(Battle.unit_text(data.id) if data.kind == "u" else Battle.trick_text(data.id), 16, Color("#5b5466"), UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
 		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# two lines fit the card; longer text would spill over the next row
+		ds.max_lines_visible = 2
+		ds.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		ds.add_theme_constant_override("line_spacing", -3)
 		ds.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(ds)
 		add_child(UI.margin(v, 6, 4, 6, 6))
@@ -1143,7 +1426,7 @@ class Card extends Button:
 			view.id = data.id; view.lv = data.lv; view.side = "p"; view.no_ring = true
 			view.r = 22
 			art.add_child(view)
-			art.resized.connect(func(): view.position = Vector2(art.size.x / 2, art.size.y * 0.42))
+			art.resized.connect(func(): view.position = Vector2(art.size.x / 2, art.size.y * 0.48))
 		else:
 			var ic := TrickIcon.new()
 			ic.id = data.id

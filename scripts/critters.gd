@@ -6,10 +6,10 @@ extends RefCounted
 
 const INK := Color("#1d1a2b")
 const GOLD := Color("#f2c14e")
-const IDS := ["golem", "frog", "owl", "tort", "witch", "bees", "cactus", "moth"]
+const IDS := ["golem", "frog", "owl", "tort", "witch", "bees", "cactus", "moth", "courier", "biker", "hacker", "coach", "paparazzi", "lineman", "pyro"]
 const DUR := {"attack": 0.9, "hit": 0.45, "death": 1.0, "fuse": 1.2}
-const ROLE := {"golem": "Танк со щитом", "frog": "Быстрый боец", "owl": "Снайпер", "tort": "Артиллерия по площади", "witch": "Лекарь", "bees": "Толпа", "cactus": "Якорь линии", "moth": "Проклятия"}
-const NAME := {"golem": "Патрульный", "frog": "Ронин-2000", "owl": "Стрелок пустоши", "tort": "Панк с усилителем", "witch": "Кристальная гуру", "bees": "Зомби-хулиганы", "cactus": "Робот-автомат", "moth": "Безумный учёный"}
+const ROLE := {"golem": "Танк со щитом", "frog": "Быстрый боец", "owl": "Снайпер", "tort": "Артиллерия по площади", "witch": "Лекарь", "bees": "Толпа", "cactus": "Якорь линии", "moth": "Проклятия", "courier": "Ныряльщик в тыл", "biker": "Таран", "hacker": "Призыв дронов", "coach": "Поддержка", "paparazzi": "Оглушение", "lineman": "Цепная молния", "pyro": "Подрывник", "drone": "Призванный"}
+const NAME := {"golem": "Патрульный", "frog": "Ронин-2000", "owl": "Стрелок пустоши", "tort": "Панк с усилителем", "witch": "Кристальная гуру", "bees": "Зомби-хулиганы", "cactus": "Робот-автомат", "moth": "Безумный учёный", "courier": "Курьер-паркурщик", "biker": "Байкер", "hacker": "Хакер", "coach": "Физрук", "paparazzi": "Папарацци", "lineman": "Электрик", "pyro": "Дед-пиротехник", "drone": "Дрон"}
 
 static var LW := 2.0
 
@@ -868,6 +868,696 @@ static func d_moth(c: Cv, r: float, P: Dictionary) -> void:
 	limb(c, r, 0.12 * r, -0.44 * r, gx0 + 0.02 * r, gy0 + 0.1 * r, 0.15 * r, coat, skin, -0.12)
 	c.restore()
 
+# ---------------- Курьер-паркурщик / Parkour Courier ----------------
+static func courier_ang(P: Dictionary) -> float:
+	var G: float = -0.3 + P.arm * 0.7 + sin(P.t * PI) * 0.04
+	var p = P.ap
+	if p == null:
+		return G
+	if p < 0.42: return lerpf(G, 2.55, eio(p / 0.42))
+	if p < 0.54: return lerpf(2.55, -1.2, eo((p - 0.42) / 0.12))
+	if p < 0.72: return -1.2 + sin((p - 0.54) / 0.18 * PI) * 0.1
+	return lerpf(-1.2, G, eio((p - 0.72) / 0.28))
+
+static func d_courier(c: Cv, r: float, P: Dictionary) -> void:
+	var lv: int = P.lv
+	var jac := Color("#1d1d28") if lv == 3 else (Color("#2fbf5a") if lv == 2 else Color("#ffcf2e"))
+	var neon := Color("#ff3df2")
+	var trim := neon if lv == 3 else (Color("#f2efe6") if lv == 2 else Color("#2a2a30"))
+	var skin := Color("#e9b48a")
+	var t: float = P.t
+	var st: float = P.act if P.act > 0 else 0.0
+	legs(c, r, P, Color("#2a2d3a") if lv == 3 else Color("#3a4152"), neon if lv == 3 else Color("#f4f4f4"), 0.15)
+	torso_push(c, r, P)
+	# far arm swings opposite the lock arm
+	c.save(); c.translate(-0.14 * r, -0.48 * r); c.rotate(0.25 - P.arm * 0.7 - st * 0.4)
+	sleeve(c, r, 0.42 * r, 0.15 * r, sh(jac, -0.3), skin)
+	c.restore()
+	# insulated delivery box on the back
+	var bob: float = absf(sin(P.w * TAU)) * 0.035 * r if P.w != null else 0.0
+	var bw := (0.6 if lv >= 2 else 0.54) * r
+	var bh := (0.64 if lv >= 2 else 0.58) * r
+	var bx := -0.22 * r - bw
+	var by := -0.8 * r - bob
+	var boxc := Color("#26262f") if lv == 3 else sh(jac, 0.12)
+	var box := func(): c.begin(); c.round_rect(bx, by, bw, bh, 0.07 * r)
+	form(c, box, boxc, bx + bw * 0.5, by + bh * 0.5, 0.42 * r, {"spec": false})
+	c.save(); box.call(); c.clip()
+	c.fill_rect(bx, by + 0.13 * r, bw, 0.035 * r, sh(boxc, -0.35))
+	if lv >= 2: c.fill_rect(bx, by + bh * 0.68, bw, 0.06 * r, neon if lv == 3 else Color("#e8f2f6"))
+	c.restore()
+	# logo: a bolt in a ring
+	var lx := bx + bw * 0.5
+	var ly := by + bh * 0.42
+	var logo := neon if lv == 3 else (Color("#f2efe6") if lv == 2 else INK)
+	if lv == 3: c.glow(lx, ly, 0.22 * r, neon, 0.5 + 0.2 * sin(t * TAU))
+	c.begin(); c.circle(lx, ly, 0.12 * r); c.stroke(logo, maxf(1.0, 0.03 * r))
+	c.begin(); c.move(lx + 0.03 * r, ly - 0.09 * r); c.line_to(lx - 0.05 * r, ly + 0.01 * r); c.line_to(lx + 0.01 * r, ly + 0.01 * r); c.line_to(lx - 0.03 * r, ly + 0.09 * r); c.line_to(lx + 0.06 * r, ly - 0.02 * r); c.line_to(lx, ly - 0.02 * r); c.close(); c.fill(logo)
+	# torso: zip jacket
+	var tor := func(): c.begin(); c.move(-0.28 * r, -0.6 * r); c.line_to(0.27 * r, -0.6 * r); c.line_to(0.31 * r, 0.3 * r); c.line_to(-0.31 * r, 0.3 * r); c.close()
+	form(c, tor, jac, 0, -0.15 * r, 0.55 * r)
+	c.save(); tor.call(); c.clip()
+	c.fill_rect(0.09 * r, -0.6 * r, 0.035 * r, 0.9 * r, trim)
+	c.fill_rect(-0.4 * r, 0.17 * r, 0.8 * r, 0.07 * r, sh(jac, -0.3))
+	if lv == 1: c.fill_rect(-0.4 * r, -0.22 * r, 0.8 * r, 0.05 * r, Color("#2a2a30"))
+	if lv == 3: c.fill_rect(-0.4 * r, -0.22 * r, 0.8 * r, 0.035 * r, neon)
+	c.restore()
+	line(c, 0.05 * r, Color("#2a2a30"), func(): c.move(-0.26 * r, -0.62 * r); c.quad(-0.05 * r, -0.66 * r, 0.12 * r, -0.4 * r))
+	head_push(c, r, P)
+	var hx := 0.06 * r
+	var hy := -0.86 * r
+	head(c, r, hx, hy, 0.22 * r, 0.24 * r, skin)
+	if lv < 3:
+		# backwards cap, visor out the back
+		var capc := Color("#1f8a44") if lv == 2 else Color("#2a4fa0")
+		form(c, func(): c.begin(); c.move(hx - 0.18 * r, hy - 0.13 * r); c.line_to(hx - 0.44 * r, hy - 0.08 * r); c.quad(hx - 0.47 * r, hy - 0.02 * r, hx - 0.4 * r, hy - 0.01 * r); c.line_to(hx - 0.14 * r, hy - 0.04 * r); c.close(), sh(capc, -0.15), hx - 0.3 * r, hy - 0.07 * r, 0.15 * r, {"spec": false, "lw": LW * 0.8})
+		form(c, func(): c.begin(); c.ellipse(hx - 0.01 * r, hy - 0.06 * r, 0.24 * r, 0.21 * r, 0, PI * 0.98, TAU * 1.02); c.close(), capc, hx, hy - 0.16 * r, 0.24 * r, {"spec": false})
+		eyes(c, [[hx + 0.13 * r, hy + 0.0]], 0.055 * r, P)
+	else:
+		# aero helmet with a neon stripe and a mirrored visor
+		var hel := func(): c.begin(); c.move(hx + 0.24 * r, hy - 0.05 * r); c.quad(hx + 0.22 * r, hy - 0.31 * r, hx - 0.06 * r, hy - 0.31 * r); c.quad(hx - 0.36 * r, hy - 0.27 * r, hx - 0.52 * r, hy - 0.08 * r); c.quad(hx - 0.3 * r, hy - 0.02 * r, hx - 0.2 * r, hy + 0.03 * r); c.close()
+		form(c, hel, Color("#1d1d28"), hx - 0.1 * r, hy - 0.16 * r, 0.3 * r)
+		c.save(); hel.call(); c.clip()
+		line(c, 0.035 * r, neon, func(): c.move(hx - 0.52 * r, hy - 0.11 * r); c.quad(hx - 0.1 * r, hy - 0.33 * r, hx + 0.26 * r, hy - 0.17 * r))
+		c.restore()
+		if P.hurt > 0.35:
+			eyes(c, [[hx + 0.13 * r, hy + 0.0]], 0.055 * r, P)
+		else:
+			var vis := func(): c.begin(); c.move(hx + 0.02 * r, hy - 0.08 * r); c.line_to(hx + 0.27 * r, hy - 0.07 * r); c.quad(hx + 0.29 * r, hy + 0.03 * r, hx + 0.2 * r, hy + 0.05 * r); c.line_to(hx + 0.04 * r, hy + 0.03 * r); c.close()
+			vis.call(); c.lin_grad(hx, 0, hx + 0.28 * r, 0, neon, Color("#33f0ff")); c.fill(Color.WHITE); c.no_grad(); c.stroke(INK, LW * 0.9)
+			c.save(); vis.call(); c.clip(); c.fill_rect(hx + 0.08 * r, hy - 0.1 * r, 0.03 * r, 0.2 * r, Color(1, 1, 1, 0.6)); c.restore()
+	if lv < 3: brow(c, hx + 0.13 * r, hy - 0.085 * r, 0.16 * r, 0.8 if P.act != 0 else 0.2)
+	c.begin(); c.move(hx + 0.1 * r, hy + 0.13 * r); c.quad(hx + 0.17 * r, hy + 0.16 * r, hx + 0.22 * r, hy + 0.11 * r); c.stroke(INK, LW * 0.8)
+	if lv == 2:
+		# headphones around the neck
+		line(c, 0.04 * r, Color("#2a2a30"), func(): c.move(hx - 0.14 * r, hy + 0.22 * r); c.quad(hx - 0.02 * r, hy + 0.34 * r, hx + 0.12 * r, hy + 0.25 * r))
+		oval(c, hx - 0.14 * r, hy + 0.2 * r, 0.06 * r, 0.075 * r, Color("#2a2a30"), 0.0, {"spec": false, "lw": LW * 0.8})
+	c.restore()
+	# near arm swinging a bike U-lock
+	var ka := courier_ang(P)
+	c.save(); c.translate(0.12 * r, -0.48 * r); c.rotate(ka)
+	c.save(); c.translate(0, 0.4 * r)
+	var uw := (0.12 if lv == 1 else 0.14) * r
+	var ul := (0.5 if lv == 1 else 0.6) * r
+	var steel := neon if lv == 3 else Color("#c3cbd6")
+	if lv == 3: c.glow(0, ul * 0.6, 0.45 * r, neon, 0.35 + 0.2 * sin(t * TAU) + st * 0.4)
+	c.begin(); c.move(-uw, 0.0); c.line_to(-uw, ul); c.arc(0, ul, uw, PI, 0, true); c.line_to(uw, 0.0)
+	c.stroke(INK, 0.075 * r + LW * 2.0)
+	c.stroke(steel, 0.075 * r)
+	var lockc := Color("#ffd23a") if lv == 1 else Color("#2a2a30")
+	form(c, func(): c.begin(); c.round_rect(-uw - 0.07 * r, -0.07 * r, uw * 2.0 + 0.14 * r, 0.14 * r, 0.05 * r), lockc, 0, 0, 0.15 * r, {"spec": false, "lw": LW * 0.85})
+	if lv >= 2: c.fill_rect(-uw - 0.03 * r, -0.015 * r, uw * 2.0 + 0.06 * r, 0.03 * r, neon if lv == 3 else Color("#ff8a1f"))
+	c.restore()
+	sleeve(c, r, 0.4 * r, 0.15 * r, jac, skin)
+	c.restore()
+	c.restore()
+
+# ---------------- Байкер / Biker ----------------
+static func _wheel(c: Cv, x: float, y: float, R: float, a: float, hub: Color) -> void:
+	c.begin(); c.circle(x, y, R); c.fill(Color("#1d1d22")); c.stroke(INK, LW)
+	c.begin(); c.circle(x, y, R * 0.7); c.fill(Color("#3a3d46"))
+	c.begin()
+	for k in 6:
+		var aa := a + k * PI / 3.0
+		c.move(x + cos(aa) * R * 0.14, y + sin(aa) * R * 0.14); c.line_to(x + cos(aa) * R * 0.68, y + sin(aa) * R * 0.68)
+	c.stroke(Color("#d7dde6"), maxf(1.0, R * 0.07))
+	c.begin(); c.circle(x, y, R * 0.7); c.stroke(Color("#d7dde6"), maxf(1.0, R * 0.09))
+	c.begin(); c.circle(x, y, R * 0.2); c.fill(hub); c.stroke(INK, LW * 0.7)
+
+static func d_biker(c: Cv, r: float, P: Dictionary) -> void:
+	var lv: int = P.lv
+	var paint := Color("#f2c14e") if lv == 3 else (Color("#2b2c34") if lv == 2 else Color("#c8322b"))
+	var chrome := Color("#d7dde6")
+	var leather := Color("#2a2a30") if lv >= 2 else Color("#8a5530")
+	var skin := Color("#e0a77e")
+	var beard := Color("#c4622d") if lv == 3 else (Color("#3a2a1a") if lv == 2 else Color("#7a5232"))
+	var t: float = P.t
+	var ride: bool = P.w != null
+	var wa := biker_wheelie(P)
+	c.save()
+	if not ride: c.translate(0, sin(t * 7.0 * PI) * 0.006 * r)
+	# wheelie pivots on the rear tyre
+	c.translate(-0.8 * r, r); c.rotate(-wa); c.translate(0.8 * r, -r)
+	var spin: float = (P.w * TAU / 3.0) if ride else 0.0
+	var rw := 0.34 * r
+	var fw := 0.31 * r
+	var RX := -0.8 * r
+	var RY := r - rw
+	var FX := 0.98 * r
+	var FY := r - fw
+	# exhaust, rear wheel, frame
+	line(c, 0.07 * r, chrome, func(): c.move(0.0, 0.52 * r); c.line_to(-1.12 * r, 0.6 * r))
+	form(c, func(): c.begin(); c.round_rect(-1.24 * r, 0.53 * r, 0.18 * r, 0.13 * r, 0.05 * r), sh(chrome, -0.15), -1.15 * r, 0.6 * r, 0.09 * r, {"spec": false, "lw": LW * 0.8})
+	_wheel(c, RX, RY, rw, spin, paint)
+	line(c, 0.06 * r, sh(paint, -0.3), func(): c.move(RX, RY); c.line_to(-0.22 * r, 0.3 * r); c.line_to(0.2 * r, 0.56 * r); c.close())
+	line(c, 0.05 * r, sh(chrome, -0.25), func(): c.move(0.5 * r, -0.1 * r); c.line_to(FX - 0.04 * r, FY))
+	_wheel(c, FX, FY, fw, spin * rw / fw, paint)
+	line(c, 0.055 * r, chrome, func(): c.move(0.56 * r, -0.1 * r); c.line_to(FX + 0.02 * r, FY))
+	line(c, 0.06 * r, paint, func(): c.arc(FX, FY, fw + 0.06 * r, PI * 1.2, PI * 1.85))
+	line(c, 0.07 * r, paint, func(): c.arc(RX, RY, rw + 0.06 * r, PI * 1.05, PI * 1.6))
+	# V-twin
+	for k in 2:
+		var ex := -0.08 * r + k * 0.2 * r
+		form(c, func(): c.begin(); c.round_rect(ex, 0.14 * r, 0.15 * r, 0.24 * r, 0.04 * r), chrome, ex + 0.075 * r, 0.26 * r, 0.12 * r, {"spec": false, "lw": LW * 0.8})
+		for f in 3:
+			c.fill_rect(ex - 0.01 * r, 0.19 * r + f * 0.055 * r, 0.17 * r, 0.02 * r, Color("#8b929e"))
+	form(c, func(): c.begin(); c.round_rect(-0.12 * r, 0.36 * r, 0.44 * r, 0.24 * r, 0.06 * r), sh(chrome, -0.3), 0.1 * r, 0.48 * r, 0.22 * r, {"spec": false})
+	# seat
+	form(c, func(): c.begin(); c.move(-0.54 * r, 0.26 * r); c.quad(-0.46 * r, 0.12 * r, -0.22 * r, 0.16 * r); c.line_to(0.02 * r, 0.19 * r); c.line_to(0.02 * r, 0.27 * r); c.line_to(-0.5 * r, 0.31 * r); c.close(), Color("#1d1d22"), -0.24 * r, 0.21 * r, 0.22 * r, {"spec": false})
+	# tank with paint job
+	var tank := func(): c.begin(); c.move(-0.04 * r, 0.25 * r); c.quad(-0.02 * r, 0.04 * r, 0.24 * r, 0.02 * r); c.quad(0.5 * r, 0.0, 0.55 * r, 0.12 * r); c.quad(0.3 * r, 0.28 * r, -0.04 * r, 0.25 * r); c.close()
+	form(c, tank, paint, 0.25 * r, 0.12 * r, 0.3 * r)
+	c.save(); tank.call(); c.clip()
+	if lv == 2:
+		for k in 3:
+			var fx := 0.06 * r + k * 0.13 * r
+			c.begin(); c.move(fx - 0.06 * r, 0.26 * r); c.quad(fx + 0.02 * r, 0.12 * r, fx + 0.16 * r, 0.08 * r); c.quad(fx + 0.06 * r, 0.16 * r, fx + 0.06 * r, 0.26 * r); c.close()
+			c.fill(Color("#ff8a1f") if k % 2 == 0 else Color("#ffd23a"))
+	elif lv == 3:
+		c.fill_rect(-0.1 * r, 0.1 * r, 0.7 * r, 0.03 * r, Color("#8a5a10"))
+		star(c, 0.3 * r, 0.1 * r, 0.07 * r, 5, Color("#fff3c4"))
+	else:
+		c.fill_rect(-0.1 * r, 0.12 * r, 0.7 * r, 0.04 * r, Color("#f2efe6"))
+	c.restore()
+	# ape-hanger bars + headlight
+	line(c, 0.045 * r, chrome, func(): c.move(0.54 * r, -0.08 * r); c.line_to(0.5 * r, -0.5 * r); c.line_to(0.34 * r, -0.57 * r))
+	form(c, E(c, 0.66 * r, -0.03 * r, 0.09 * r, 0.1 * r), chrome, 0.66 * r, -0.03 * r, 0.1 * r, {"spec": false, "lw": LW * 0.8})
+	c.glow(0.72 * r, -0.03 * r, 0.2 * r, Color(1, 0.95, 0.7), 0.5)
+	dot(c, 0.7 * r, -0.03 * r, 0.05 * r, Color("#fff6c8"))
+	# rider: far arm, torso, head, near leg, near arm
+	torso_push(c, r, P)
+	limb(c, r, -0.18 * r, -0.5 * r, 0.3 * r, -0.6 * r, 0.15 * r, sh(leather, -0.2), Color("#1d1d22"), 0.12)
+	var tor := func(): c.begin(); c.move(-0.44 * r, -0.62 * r); c.line_to(0.06 * r, -0.6 * r); c.line_to(0.08 * r, 0.2 * r); c.line_to(-0.4 * r, 0.22 * r); c.close()
+	form(c, tor, leather, -0.17 * r, -0.2 * r, 0.5 * r)
+	c.save(); tor.call(); c.clip()
+	if lv == 1:
+		c.fill_rect(-0.1 * r, -0.62 * r, 0.06 * r, 0.84 * r, Color("#3a2416"))
+	else:
+		# vest patch: a winged wheel
+		c.begin(); c.circle(-0.28 * r, -0.28 * r, 0.1 * r); c.fill(GOLD if lv == 3 else Color("#c8322b")); c.stroke(INK, LW * 0.6)
+		c.begin(); c.move(-0.38 * r, -0.3 * r); c.line_to(-0.48 * r, -0.36 * r); c.line_to(-0.44 * r, -0.26 * r); c.close(); c.fill(Color("#f2efe6"))
+	c.restore()
+	head_push(c, r, P)
+	var hx := -0.1 * r
+	var hy := -0.86 * r
+	head(c, r, hx, hy, 0.24 * r, 0.25 * r, skin)
+	# big beard
+	var bd := func():
+		c.begin(); c.move(hx - 0.02 * r, hy + 0.06 * r); c.quad(hx + 0.12 * r, hy + 0.15 * r, hx + 0.27 * r, hy + 0.08 * r); c.quad(hx + 0.27 * r, hy + 0.28 * r, hx + 0.12 * r, hy + 0.38 * r); c.quad(hx - 0.02 * r, hy + 0.32 * r, hx - 0.02 * r, hy + 0.06 * r); c.close()
+	form(c, bd, beard, hx + 0.12 * r, hy + 0.2 * r, 0.22 * r, {"spec": false})
+	if lv == 3:
+		for k in 2:
+			var bx := hx + (0.04 + k * 0.14) * r
+			line(c, 0.05 * r, beard, func(): c.move(bx, hy + 0.36 * r); c.line_to(bx + 0.02 * r, hy + 0.56 * r))
+			dot(c, bx + 0.02 * r, hy + 0.5 * r, 0.03 * r, GOLD)
+	oval(c, hx + 0.25 * r, hy + 0.02 * r, 0.06 * r, 0.05 * r, sh(skin, -0.12), 0.0, {"spec": false, "lw": LW * 0.7})
+	if lv == 1:
+		form(c, func(): c.begin(); c.ellipse(hx, hy - 0.06 * r, 0.26 * r, 0.22 * r, 0, PI * 0.98, TAU * 1.02); c.close(), Color("#6b4a2a"), hx, hy - 0.16 * r, 0.26 * r, {"spec": false})
+		line(c, 0.04 * r, Color("#2a2a30"), func(): c.move(hx - 0.25 * r, hy - 0.08 * r); c.line_to(hx + 0.24 * r, hy - 0.12 * r))
+		for gx in [hx + 0.03 * r, hx + 0.19 * r]:
+			c.begin(); c.circle(gx, hy - 0.15 * r, 0.075 * r); c.fill(Color("#9fd7ff")); c.stroke(INK, LW * 0.55)
+			dot(c, gx - 0.02 * r, hy - 0.17 * r, 0.022 * r, Color.WHITE)
+		eyes(c, [[hx + 0.15 * r, hy - 0.01 * r]], 0.05 * r, P)
+	elif lv == 2:
+		form(c, func(): c.begin(); c.ellipse(hx, hy - 0.06 * r, 0.26 * r, 0.2 * r, 0, PI, TAU); c.close(), Color("#c8322b"), hx, hy - 0.15 * r, 0.26 * r, {"spec": false})
+		for k in 4: dot(c, hx - 0.15 * r + k * 0.1 * r, hy - 0.14 * r + (k % 2) * 0.04 * r, 0.02 * r, Color("#f2efe6"))
+		form(c, func(): c.begin(); c.move(hx - 0.24 * r, hy - 0.1 * r); c.line_to(hx - 0.4 * r, hy - 0.02 * r); c.line_to(hx - 0.34 * r, hy + 0.06 * r); c.close(), Color("#a8281f"), hx - 0.32 * r, hy - 0.02 * r, 0.08 * r, {"spec": false, "lw": LW * 0.7})
+		form(c, func(): c.begin(); c.round_rect(hx + 0.04 * r, hy - 0.06 * r, 0.26 * r, 0.09 * r, 0.04 * r), Color("#111111"), hx + 0.17 * r, hy - 0.02 * r, 0.14 * r, {"spec": false, "lw": LW * 0.8})
+		c.fill_rect(hx + 0.08 * r, hy - 0.045 * r, 0.04 * r, 0.025 * r, Color(1, 1, 1, 0.6))
+	else:
+		# horned helmet
+		for s in [-1.0, 1.0]:
+			var bx: float = hx + s * 0.2 * r
+			form(c, func(): c.begin(); c.move(bx - 0.05 * r, hy - 0.14 * r); c.quad(bx + s * 0.22 * r, hy - 0.2 * r, bx + s * 0.2 * r, hy - 0.48 * r); c.quad(bx + s * 0.08 * r, hy - 0.26 * r, bx + 0.05 * r * -s, hy - 0.22 * r); c.close(), Color("#f2efe6"), bx + s * 0.1 * r, hy - 0.28 * r, 0.12 * r, {"spec": false, "lw": LW * 0.8})
+		form(c, func(): c.begin(); c.ellipse(hx, hy - 0.05 * r, 0.27 * r, 0.24 * r, 0, PI * 0.98, TAU * 1.02); c.close(), Color("#c3cbd6"), hx, hy - 0.16 * r, 0.27 * r)
+		c.fill_rect(hx - 0.27 * r, hy - 0.09 * r, 0.54 * r, 0.04 * r, GOLD)
+		eyes(c, [[hx + 0.15 * r, hy - 0.0 * r]], 0.05 * r, P)
+	c.restore()
+	# near leg on the forward peg
+	limb(c, r, -0.16 * r, 0.18 * r, 0.26 * r, 0.12 * r, 0.2 * r, Color("#3b4a7a") if lv == 1 else Color("#22232a"), Color("#3b4a7a") if lv == 1 else Color("#22232a"), 0.0)
+	line(c, 0.18 * r, Color("#3b4a7a") if lv == 1 else Color("#22232a"), func(): c.move(0.26 * r, 0.12 * r); c.line_to(0.36 * r, 0.48 * r))
+	form(c, func(): c.begin(); c.round_rect(0.28 * r, 0.46 * r, 0.24 * r, 0.12 * r, 0.04 * r), Color("#16171c"), 0.4 * r, 0.52 * r, 0.12 * r, {"spec": false, "lw": LW * 0.8})
+	# near arm to the grip
+	limb(c, r, 0.0, -0.5 * r, 0.36 * r, -0.56 * r, 0.16 * r, leather, Color("#1d1d22"), 0.14)
+	c.restore()
+	c.restore()
+
+static func biker_wheelie(P: Dictionary) -> float:
+	return (0.3 * -P.act) if P.act < 0 else (-0.04 * P.act)
+
+# ---------------- Хакер / Hacker (summons drones) ----------------
+static func d_hacker(c: Cv, r: float, P: Dictionary) -> void:
+	var lv: int = P.lv
+	var hood := Color("#1b1d24") if lv == 3 else (Color("#2f6b45") if lv == 2 else Color("#7b8190"))
+	var glw := Color("#33f0ff") if lv == 3 else (Color("#5dff7a") if lv == 2 else Color("#9fe6ff"))
+	var skin := Color("#d9a37c")
+	var t: float = P.t
+	var up: float = -P.act if P.act < 0 else 0.0
+	var st: float = P.act if P.act > 0 else 0.0
+	legs(c, r, P, Color("#22232a") if lv == 3 else Color("#3b4a7a"), Color("#e9e4d8"), 0.15)
+	torso_push(c, r, P)
+	if lv >= 2:
+		form(c, func(): c.begin(); c.round_rect(-0.58 * r, -0.56 * r, 0.3 * r, 0.62 * r, 0.1 * r), Color("#26272e"), -0.43 * r, -0.25 * r, 0.32 * r, {"spec": false})
+		var tip := Vector2(-0.56 * r, -1.08 * r)
+		line(c, 0.025 * r, Color("#8b929e"), func(): c.move(-0.48 * r, -0.54 * r); c.line_to(tip.x, tip.y))
+		var on := fmod(t, 1.0) < 0.5
+		c.glow(tip.x, tip.y, 0.14 * r, glw, 0.75 if on else 0.2)
+		dot(c, tip.x, tip.y, 0.035 * r, glw if on else sh(glw, -0.5))
+		if lv == 3:
+			form(c, func(): c.begin(); c.ellipse(-0.36 * r, -0.62 * r, 0.13 * r, 0.06 * r, -0.5, 0, PI); c.close(), Color("#c3cbd6"), -0.36 * r, -0.62 * r, 0.1 * r, {"spec": false, "lw": LW * 0.7})
+	# far arm types on the keyboard
+	limb(c, r, -0.1 * r, -0.5 * r, 0.24 * r, -0.21 * r + sin(t * 6.0 * PI + 1.5) * 0.015 * r, 0.14 * r, sh(hood, -0.25), skin, 0.15)
+	var tor := func(): c.begin(); c.move(-0.32 * r, -0.58 * r); c.quad(-0.02 * r, -0.68 * r, 0.28 * r, -0.58 * r); c.line_to(0.34 * r, 0.3 * r); c.quad(0, 0.36 * r, -0.36 * r, 0.3 * r); c.close()
+	form(c, tor, hood, 0, -0.15 * r, 0.6 * r)
+	c.save(); tor.call(); c.clip()
+	c.begin(); c.round_rect(-0.12 * r, -0.04 * r, 0.44 * r, 0.22 * r, 0.06 * r); c.fill(sh(hood, -0.15)); c.stroke(sh(hood, -0.4), LW * 0.6)
+	c.fill_rect(-0.45 * r, 0.2 * r, 0.9 * r, 0.06 * r, sh(hood, -0.3))
+	line(c, 0.015 * r, glw if lv == 3 else Color("#f2efe6"), func(): c.move(0.12 * r, -0.56 * r); c.line_to(0.14 * r, -0.32 * r))
+	c.restore()
+	head_push(c, r, P)
+	var hx := 0.06 * r
+	var hy := -0.86 * r
+	form(c, E(c, hx - 0.06 * r, hy - 0.02 * r, 0.33 * r, 0.32 * r), hood, hx - 0.06 * r, hy - 0.02 * r, 0.33 * r, {"spec": false})
+	var face := E(c, hx + 0.07 * r, hy + 0.03 * r, 0.19 * r, 0.21 * r)
+	form(c, face, skin, hx + 0.07 * r, hy + 0.03 * r, 0.21 * r, {"spec": false})
+	c.save(); face.call(); c.clip()
+	c.begin(); c.circle(hx + 0.3 * r, hy + 0.12 * r, 0.24 * r); c.fill(Color(glw, 0.22 + st * 0.25), false)
+	c.restore()
+	c.begin(); c.ellipse(hx + 0.07 * r, hy + 0.03 * r, 0.21 * r, 0.23 * r, 0, PI * 0.42, PI * 1.62); c.stroke(INK, 0.06 * r + LW * 2.0)
+	c.begin(); c.ellipse(hx + 0.07 * r, hy + 0.03 * r, 0.21 * r, 0.23 * r, 0, PI * 0.42, PI * 1.62); c.stroke(sh(hood, 0.12), 0.06 * r)
+	var ex := hx + 0.16 * r
+	var ey := hy + 0.0
+	if lv == 1:
+		if P.hurt > 0.35:
+			eyes(c, [[ex, ey]], 0.05 * r, P)
+		else:
+			dot(c, ex + 0.01 * r, ey + 0.005 * r, 0.025 * r, INK)
+		c.begin(); c.circle(ex, ey, 0.07 * r); c.fill(Color(0.8, 0.95, 1.0, 0.25)); c.stroke(INK, LW * 0.8)
+		line(c, 0.012 * r, INK, func(): c.move(ex - 0.07 * r, ey - 0.01 * r); c.line_to(hx - 0.06 * r, ey - 0.03 * r))
+	elif lv == 2:
+		form(c, func(): c.begin(); c.round_rect(hx - 0.01 * r, ey - 0.06 * r, 0.29 * r, 0.1 * r, 0.04 * r), Color("#14161c"), hx + 0.13 * r, ey, 0.15 * r, {"spec": false, "lw": LW * 0.8})
+		c.fill_rect(hx + 0.02 * r, ey - 0.02 * r, 0.24 * r, 0.025 * r, glw)
+		c.glow(hx + 0.03 * r + fmod(t, 1.0) * 0.22 * r, ey - 0.01 * r, 0.09 * r, glw, 0.85)
+	else:
+		form(c, func(): c.begin(); c.round_rect(hx - 0.03 * r, ey - 0.1 * r, 0.34 * r, 0.17 * r, 0.05 * r), Color("#14161c"), hx + 0.14 * r, ey - 0.02 * r, 0.17 * r, {"lw": LW * 0.9})
+		c.fill_rect(hx + 0.02 * r, ey - 0.03 * r, 0.27 * r, 0.03 * r, glw)
+		c.glow(hx + 0.18 * r, ey - 0.02 * r, 0.22 * r, glw, 0.45 + 0.25 * sin(t * TAU))
+	line(c, 0.016 * r, INK, func(): c.move(hx + 0.12 * r, hy + 0.15 * r); c.quad(hx + 0.17 * r, hy + 0.16 * r, hx + 0.21 * r, hy + 0.12 * r))
+	c.restore()
+	# laptop: keyboard, typing hand, then the lid seen from behind
+	var lt := Color("#c9d3dc") if lv == 1 else Color("#2a2a30")
+	form(c, func(): c.begin(); c.move(0.14 * r, -0.17 * r); c.line_to(0.68 * r, -0.15 * r); c.line_to(0.72 * r, -0.07 * r); c.line_to(0.18 * r, -0.09 * r); c.close(), sh(lt, -0.15), 0.43 * r, -0.12 * r, 0.3 * r, {"spec": false, "lw": LW * 0.8})
+	var hxp: float = 0.3 * r + up * 0.1 * r - st * 0.02 * r
+	var hyp: float = -0.21 * r - up * 0.64 * r + (sin(t * 6.0 * PI) * 0.02 * r if P.act == 0 else 0.0)
+	limb(c, r, 0.12 * r, -0.48 * r, hxp, hyp, 0.14 * r, hood, skin, -0.22)
+	if up > 0.45:
+		line(c, 0.03 * r, skin, func(): c.move(hxp + 0.01 * r, hyp - 0.02 * r); c.line_to(hxp + 0.03 * r, hyp - 0.13 * r))
+	var lid := func(): c.begin(); c.move(0.42 * r, -0.15 * r); c.line_to(0.7 * r, -0.13 * r); c.line_to(0.63 * r, -0.66 * r); c.line_to(0.36 * r, -0.68 * r); c.close()
+	form(c, lid, lt, 0.53 * r, -0.4 * r, 0.32 * r)
+	var lgx := 0.53 * r
+	var lgy := -0.41 * r
+	if lv == 1:
+		c.begin(); c.round_rect(lgx - 0.1 * r, lgy - 0.06 * r, 0.2 * r, 0.12 * r, 0.03 * r); c.fill(Color("#2a2a30"))
+		c.text("</>", lgx, lgy + 0.04 * r, 0.11 * r, Color("#9fe6ff"))
+	else:
+		c.glow(lgx, lgy, 0.24 * r, glw, 0.55 + 0.25 * sin(t * TAU) + st * 0.4)
+		c.begin(); c.circle(lgx, lgy, 0.08 * r); c.stroke(glw, maxf(1.0, 0.03 * r))
+		dot(c, lgx, lgy, 0.03 * r, glw)
+		if lv == 3:
+			for k in 3:
+				var a := k * TAU / 3.0 + t * PI
+				dot(c, lgx + cos(a) * 0.13 * r, lgy + sin(a) * 0.13 * r, 0.02 * r, glw)
+	c.restore()
+
+# ---------------- Физрук / Gym Coach ----------------
+static func coach_ang(P: Dictionary) -> float:
+	var G: float = -0.62 + P.arm * 0.5
+	var p = P.ap
+	if p == null:
+		return G
+	if p < 0.42: return lerpf(G, 2.7, eio(p / 0.42))
+	if p < 0.54: return lerpf(2.7, -1.6, eo((p - 0.42) / 0.12))
+	if p < 0.7: return -1.6 + sin((p - 0.54) / 0.16 * PI) * 0.1
+	return lerpf(-1.6, G, eio((p - 0.7) / 0.3))
+
+static func d_coach(c: Cv, r: float, P: Dictionary) -> void:
+	var lv: int = P.lv
+	var suit := Color("#1d1d28") if lv == 3 else (Color("#d13a2e") if lv == 2 else Color("#2f5fd1"))
+	var stripe := GOLD if lv == 3 else Color("#f2efe6")
+	var skin := Color("#e8b48f")
+	var hair := Color("#4a2e1e")
+	var t: float = P.t
+	legs(c, r, P, suit, Color("#f4f4f4"), 0.17)
+	torso_push(c, r, P)
+	# tracksuit top with a belly
+	var tor := func(): c.begin(); c.move(-0.34 * r, -0.6 * r); c.line_to(0.2 * r, -0.6 * r); c.quad(0.68 * r, -0.12 * r, 0.38 * r, 0.32 * r); c.line_to(-0.38 * r, 0.32 * r); c.close()
+	form(c, tor, suit, 0.04 * r, -0.15 * r, 0.62 * r)
+	c.save(); tor.call(); c.clip()
+	c.fill_rect(0.04 * r, -0.6 * r, 0.03 * r, 0.9 * r, stripe)
+	c.fill_rect(-0.45 * r, 0.18 * r, 0.95 * r, 0.08 * r, sh(suit, -0.3))
+	c.restore()
+	form(c, func(): c.begin(); c.round_rect(-0.2 * r, -0.66 * r, 0.4 * r, 0.12 * r, 0.05 * r), sh(suit, -0.15), 0, -0.6 * r, 0.2 * r, {"spec": false, "lw": LW * 0.8})
+	# whistle on a cord
+	var wc := GOLD if lv == 3 else Color("#c3cbd6")
+	line(c, 0.014 * r, Color("#e0443e") if lv < 3 else GOLD, func(): c.move(-0.06 * r, -0.62 * r); c.quad(0.04 * r, -0.4 * r, 0.2 * r, -0.36 * r))
+	form(c, func(): c.begin(); c.round_rect(0.17 * r, -0.4 * r, 0.14 * r, 0.07 * r, 0.03 * r), wc, 0.24 * r, -0.37 * r, 0.07 * r, {"spec": false, "lw": LW * 0.7})
+	oval(c, 0.2 * r, -0.33 * r, 0.05 * r, 0.05 * r, wc, 0.0, {"spec": false, "lw": LW * 0.7})
+	# megaphone (lv3) slung on the hip
+	if lv == 3:
+		c.save(); c.translate(-0.3 * r, 0.06 * r); c.rotate(0.5)
+		form(c, func(): c.begin(); c.move(0.0, -0.06 * r); c.line_to(0.34 * r, -0.16 * r); c.line_to(0.34 * r, 0.16 * r); c.line_to(0.0, 0.06 * r); c.close(), Color("#f2efe6"), 0.17 * r, 0, 0.18 * r, {"lw": LW * 0.85})
+		c.fill_rect(0.26 * r, -0.14 * r, 0.05 * r, 0.28 * r, Color("#e0443e"))
+		form(c, func(): c.begin(); c.round_rect(-0.03 * r, 0.02 * r, 0.08 * r, 0.16 * r, 0.03 * r), Color("#2a2a30"), 0.01 * r, 0.1 * r, 0.08 * r, {"spec": false, "lw": LW * 0.7})
+		c.restore()
+	head_push(c, r, P)
+	var hx := 0.07 * r
+	var hy := -0.86 * r
+	if lv == 1:
+		form(c, func(): c.begin(); c.ellipse(hx - 0.08 * r, hy - 0.02 * r, 0.2 * r, 0.2 * r, 0, PI * 0.55, PI * 1.25); c.close(), hair, hx - 0.15 * r, hy, 0.18 * r, {"spec": false})
+	head(c, r, hx, hy, 0.24 * r, 0.25 * r, skin)
+	if lv == 1:
+		form(c, func(): c.begin(); c.ellipse(hx - 0.05 * r, hy + 0.0, 0.2 * r, 0.21 * r, 0, PI * 0.6, PI * 1.15); c.line_to(hx - 0.1 * r, hy - 0.05 * r); c.close(), hair, hx - 0.18 * r, hy, 0.12 * r, {"spec": false, "lw": LW * 0.8})
+	elif lv == 2:
+		var capc := Color("#d13a2e")
+		form(c, func(): c.begin(); c.ellipse(hx, hy - 0.06 * r, 0.25 * r, 0.21 * r, 0, PI * 0.98, TAU * 1.02); c.close(), capc, hx, hy - 0.16 * r, 0.25 * r, {"spec": false})
+		c.fill_rect(hx - 0.04 * r, hy - 0.27 * r, 0.06 * r, 0.21 * r, Color("#f2efe6"))
+		form(c, func(): c.begin(); c.move(hx + 0.16 * r, hy - 0.09 * r); c.line_to(hx + 0.42 * r, hy - 0.05 * r); c.quad(hx + 0.44 * r, hy - 0.0, hx + 0.38 * r, hy + 0.0); c.line_to(hx + 0.14 * r, hy - 0.03 * r); c.close(), sh(capc, -0.15), hx + 0.3 * r, hy - 0.04 * r, 0.15 * r, {"spec": false, "lw": LW * 0.8})
+	else:
+		form(c, func(): c.begin(); c.ellipse(hx - 0.02 * r, hy - 0.06 * r, 0.25 * r, 0.2 * r, 0, PI * 0.95, TAU * 1.02); c.close(), hair, hx, hy - 0.15 * r, 0.25 * r, {"spec": false})
+		c.save(); c.begin(); c.oval_path(hx, hy, 0.24 * r, 0.25 * r); c.clip(); c.fill_rect(hx - 0.3 * r, hy - 0.12 * r, 0.6 * r, 0.07 * r, GOLD); c.restore()
+	eyes(c, [[hx + 0.14 * r, hy - 0.01 * r]], 0.05 * r, P)
+	brow(c, hx + 0.13 * r, hy - 0.09 * r, 0.2 * r, 1.0 if P.act != 0 else 0.4)
+	oval(c, hx + 0.25 * r, hy + 0.04 * r, 0.055 * r, 0.05 * r, sh(skin, -0.1), 0.0, {"spec": false, "lw": LW * 0.7})
+	# big moustache; cheeks puff on the throw
+	form(c, func(): c.begin(); c.move(hx + 0.1 * r, hy + 0.12 * r); c.quad(hx + 0.2 * r, hy + 0.07 * r, hx + 0.3 * r, hy + 0.11 * r); c.quad(hx + 0.27 * r, hy + 0.17 * r, hx + 0.2 * r, hy + 0.14 * r); c.quad(hx + 0.14 * r, hy + 0.17 * r, hx + 0.1 * r, hy + 0.12 * r); c.close(), Color("#6b4630") if lv < 3 else Color("#3a2416"), hx + 0.2 * r, hy + 0.13 * r, 0.1 * r, {"spec": false, "lw": LW * 0.6})
+	c.restore()
+	# throwing arm with the dodgeball
+	var ka := coach_ang(P)
+	c.save(); c.translate(0.12 * r, -0.48 * r); c.rotate(ka)
+	sleeve(c, r, 0.42 * r, 0.17 * r, suit, skin)
+	line(c, 0.02 * r, stripe, func(): c.move(0.06 * r, 0.0); c.line_to(0.06 * r, 0.3 * r))
+	var hold: bool = P.ap == null or P.ap < 0.5 or P.ap > 0.82
+	if hold:
+		var bc := Color("#2a2a30") if lv == 3 else Color("#e0443e")
+		form(c, E(c, 0.0, 0.58 * r, 0.19 * r, 0.19 * r), bc, 0.0, 0.58 * r, 0.19 * r)
+		c.begin(); c.arc(0.0, 0.58 * r, 0.13 * r, -0.6, 1.6); c.stroke(GOLD if lv == 3 else sh(bc, -0.35), LW * 0.6)
+	c.restore()
+	c.restore()
+
+# ---------------- Папарацци / Paparazzo (stuns) ----------------
+static func d_paparazzi(c: Cv, r: float, P: Dictionary) -> void:
+	var lv: int = P.lv
+	var vest := Color("#2a2a30") if lv == 3 else (Color("#8c7a52") if lv == 2 else Color("#b59a6a"))
+	var shirt := Color("#e9e4f2") if lv == 3 else (Color("#6aa7d8") if lv == 2 else Color("#f2efe6"))
+	var skin := Color("#f0c8a0")
+	var cam := Color("#d9a92e") if lv == 3 else Color("#26272e")
+	var t: float = P.t
+	var aim: float = absf(P.act)
+	legs(c, r, P, Color("#4a4f5c"), Color("#3a2418"), 0.15)
+	torso_push(c, r, P)
+	var tor := func(): c.begin(); c.move(-0.29 * r, -0.6 * r); c.line_to(0.29 * r, -0.6 * r); c.line_to(0.33 * r, 0.3 * r); c.line_to(-0.33 * r, 0.3 * r); c.close()
+	form(c, tor, shirt, 0, -0.15 * r, 0.55 * r)
+	if lv == 2:
+		c.save(); tor.call(); c.clip()
+		for k in 6: c.fill_rect(-0.3 * r + k * 0.11 * r, -0.6 * r, 0.035 * r, 0.9 * r, Color("#4a86bb"))
+		c.restore()
+	# photographer vest with pockets
+	var vp := func(): c.begin(); c.move(-0.31 * r, -0.6 * r); c.line_to(0.06 * r, -0.6 * r); c.line_to(0.12 * r, 0.32 * r); c.line_to(-0.34 * r, 0.32 * r); c.close()
+	form(c, vp, vest, -0.1 * r, -0.12 * r, 0.5 * r)
+	form(c, func(): c.begin(); c.move(0.2 * r, -0.58 * r); c.line_to(0.3 * r, -0.58 * r); c.line_to(0.34 * r, 0.32 * r); c.line_to(0.22 * r, 0.32 * r); c.close(), vest, 0.27 * r, -0.12 * r, 0.2 * r, {"spec": false})
+	for pk in [[-0.27, -0.3], [-0.27, -0.02], [-0.08, -0.02]]:
+		var px: float = pk[0] * r
+		var py: float = pk[1] * r
+		c.begin(); c.round_rect(px, py, 0.15 * r, 0.14 * r, 0.02 * r); c.fill(sh(vest, -0.12)); c.stroke(INK, LW * 0.5)
+		c.fill_rect(px, py, 0.15 * r, 0.04 * r, sh(vest, -0.3))
+	# lanyard + press badge
+	line(c, 0.014 * r, Color("#e0443e"), func(): c.move(0.0, -0.6 * r); c.line_to(0.14 * r, -0.26 * r))
+	form(c, func(): c.begin(); c.round_rect(0.06 * r, -0.27 * r, 0.17 * r, 0.12 * r, 0.02 * r), Color("#f7f4ec"), 0.14 * r, -0.21 * r, 0.09 * r, {"spec": false, "lw": LW * 0.6})
+	c.fill_rect(0.06 * r, -0.27 * r, 0.17 * r, 0.04 * r, Color("#e0443e"))
+	c.text("PRESS", 0.145 * r, -0.165 * r, 0.06 * r, INK)
+	if lv == 3:
+		line(c, 0.02 * r, GOLD, func(): c.move(-0.12 * r, -0.6 * r); c.quad(0.0, -0.4 * r, 0.12 * r, -0.6 * r))
+	head_push(c, r, P)
+	var hx := 0.06 * r
+	var hy := -0.86 * r
+	head(c, r, hx, hy, 0.23 * r, 0.25 * r, skin)
+	for ab in [[0.08, 0.14], [0.16, 0.17], [0.0, 0.16], [0.12, 0.2], [0.04, 0.2]]:
+		dot(c, hx + ab[0] * r, hy + ab[1] * r, 0.013 * r, Color(0.35, 0.25, 0.2, 0.55))
+	if lv == 1:
+		form(c, func():
+			c.begin(); c.move(hx - 0.24 * r, hy - 0.0)
+			for k in 7:
+				var a := PI * 1.05 + k * 0.2
+				c.line_to(hx + cos(a) * (0.27 if k % 2 == 0 else 0.2) * r, hy - 0.04 * r + sin(a) * (0.27 if k % 2 == 0 else 0.2) * r)
+			c.line_to(hx + 0.2 * r, hy - 0.12 * r); c.quad(hx, hy - 0.1 * r, hx - 0.24 * r, hy - 0.0); c.close(), Color("#3a2416"), hx, hy - 0.18 * r, 0.25 * r, {"spec": false})
+	else:
+		var hatc := Color("#1d1d28") if lv == 3 else Color("#6b5a45")
+		form(c, func(): c.begin(); c.oval_path(hx, hy - 0.15 * r, 0.38 * r, 0.07 * r), hatc, hx, hy - 0.15 * r, 0.36 * r, {"spec": false})
+		var cr := func(): c.begin(); c.move(hx - 0.22 * r, hy - 0.15 * r); c.quad(hx - 0.24 * r, hy - 0.42 * r, hx, hy - 0.4 * r); c.quad(hx + 0.24 * r, hy - 0.42 * r, hx + 0.22 * r, hy - 0.15 * r); c.close()
+		form(c, cr, hatc, hx, hy - 0.28 * r, 0.24 * r)
+		c.save(); cr.call(); c.clip()
+		c.fill_rect(hx - 0.3 * r, hy - 0.22 * r, 0.6 * r, 0.06 * r, GOLD if lv == 3 else Color("#2a2a30"))
+		c.restore()
+		form(c, func(): c.begin(); c.round_rect(hx + 0.04 * r, hy - 0.3 * r, 0.12 * r, 0.09 * r, 0.01 * r), Color("#f7f4ec"), hx + 0.1 * r, hy - 0.25 * r, 0.06 * r, {"spec": false, "lw": LW * 0.5})
+	if aim < 0.5:
+		if lv == 3 and P.hurt <= 0.35:
+			form(c, func(): c.begin(); c.round_rect(hx + 0.04 * r, hy - 0.06 * r, 0.24 * r, 0.09 * r, 0.04 * r), Color("#111111"), hx + 0.16 * r, hy - 0.02 * r, 0.12 * r, {"spec": false, "lw": LW * 0.8})
+		else:
+			eyes(c, [[hx + 0.14 * r, hy - 0.01 * r]], 0.05 * r, P)
+			brow(c, hx + 0.14 * r, hy - 0.09 * r, 0.16 * r, -0.6)
+	line(c, 0.018 * r, INK, func(): c.move(hx + 0.08 * r, hy + 0.13 * r); c.quad(hx + 0.16 * r, hy + 0.17 * r, hx + 0.23 * r, hy + 0.1 * r))
+	c.restore()
+	# camera: at the chest between shots, up at the eye to shoot
+	var k := eio(minf(1.0, aim))
+	var cx := lerpf(0.34 * r, 0.24 * r, k)
+	var cy := lerpf(-0.34 * r, -0.84 * r, k)
+	limb(c, r, -0.12 * r, -0.5 * r, cx + 0.22 * r, cy + 0.09 * r, 0.14 * r, sh(shirt, -0.2), skin, 0.2)
+	line(c, 0.016 * r, Color("#2a2a30"), func(): c.move(cx - 0.12 * r, cy - 0.04 * r); c.quad(-0.1 * r, -0.4 * r, -0.02 * r, -0.62 * r))
+	var L := (0.36 if lv == 3 else (0.24 if lv == 2 else 0.18)) * r
+	form(c, func(): c.begin(); c.round_rect(cx + 0.12 * r, cy - 0.08 * r, L, 0.16 * r, 0.03 * r), Color("#2a2a30") if lv < 3 else Color("#f2efe6"), cx + 0.12 * r + L * 0.5, cy, 0.12 * r, {"spec": false, "lw": LW * 0.85})
+	if lv == 3: c.fill_rect(cx + 0.12 * r + L * 0.7, cy - 0.08 * r, 0.03 * r, 0.16 * r, Color("#e0443e"))
+	form(c, func(): c.begin(); c.round_rect(cx - 0.15 * r, cy - 0.1 * r, 0.3 * r, 0.2 * r, 0.04 * r), cam, cx, cy, 0.16 * r, {"lw": LW * 0.9})
+	oval(c, cx + 0.13 * r + L, cy, 0.03 * r, 0.075 * r, Color("#5a8ab8"), 0.0, {"spec": false, "lw": LW * 0.7})
+	form(c, func(): c.begin(); c.round_rect(cx - 0.08 * r, cy - 0.27 * r, 0.16 * r, 0.17 * r, 0.03 * r), Color("#1d1d22"), cx, cy - 0.18 * r, 0.09 * r, {"spec": false, "lw": LW * 0.8})
+	c.fill_rect(cx + 0.04 * r, cy - 0.25 * r, 0.03 * r, 0.12 * r, Color("#f4f8ff"))
+	c.fill_rect(cx - 0.1 * r, cy - 0.06 * r, 0.07 * r, 0.04 * r, Color("#e0443e") if lv < 3 else Color("#2a2a30"))
+	limb(c, r, 0.12 * r, -0.48 * r, cx - 0.1 * r, cy + 0.07 * r, 0.14 * r, shirt, skin, -0.2)
+	c.restore()
+
+# ---------------- Электрик / Lineman (chain lightning) ----------------
+static func _clamp(c: Cv, r: float, x: float, y: float, a: float, col: Color, open: float) -> void:
+	c.save(); c.translate(x, y); c.rotate(a)
+	for s in [-1.0, 1.0]:
+		c.begin(); c.move(0.0, s * 0.02 * r); c.line_to(0.22 * r, s * (0.015 + open * 0.07) * r); c.line_to(0.2 * r, s * (0.045 + open * 0.07) * r); c.line_to(0.0, s * 0.06 * r); c.close()
+		c.fill(Color("#c3cbd6")); c.stroke(INK, LW * 0.6)
+	form(c, func(): c.begin(); c.round_rect(-0.2 * r, -0.05 * r, 0.21 * r, 0.1 * r, 0.04 * r), col, -0.1 * r, 0, 0.1 * r, {"spec": false, "lw": LW * 0.8})
+	c.restore()
+
+static func d_lineman(c: Cv, r: float, P: Dictionary) -> void:
+	var lv: int = P.lv
+	var hat := Color("#f2f4f7") if lv == 3 else (Color("#ff8a1f") if lv == 2 else Color("#ffd23a"))
+	var vest := Color("#c6ff2e") if lv == 3 else Color("#ff7a1a")
+	var shirt := Color("#2b3a5a")
+	var glove := Color("#c9a04a")
+	var skin := Color("#d69b73")
+	var t: float = P.t
+	var spread: float = -P.act if P.act < 0 else 0.0
+	var snap: float = P.act if P.act > 0 else 0.0
+	legs(c, r, P, shirt, Color("#3a2418"), 0.16)
+	torso_push(c, r, P)
+	if lv == 2:
+		form(c, func(): c.begin(); c.round_rect(-0.64 * r, -0.44 * r, 0.34 * r, 0.42 * r, 0.04 * r), Color("#2a2a30"), -0.47 * r, -0.23 * r, 0.26 * r, {"spec": false})
+		c.fill_rect(-0.64 * r, -0.3 * r, 0.34 * r, 0.08 * r, Color("#ffd23a"))
+		for tk in [[-0.58, Color("#e0443e")], [-0.42, Color("#2a2a30")]]:
+			form(c, func(): c.begin(); c.round_rect(tk[0] * r, -0.5 * r, 0.07 * r, 0.07 * r, 0.015 * r), tk[1], tk[0] * r + 0.035 * r, -0.47 * r, 0.04 * r, {"spec": false, "lw": LW * 0.6})
+	elif lv == 3:
+		form(c, func(): c.begin(); c.round_rect(-0.68 * r, -0.24 * r, 0.36 * r, 0.24 * r, 0.04 * r), Color("#5a606b"), -0.5 * r, -0.12 * r, 0.2 * r, {"spec": false})
+		var coil := func(): c.begin(); c.round_rect(-0.6 * r, -0.96 * r, 0.2 * r, 0.74 * r, 0.06 * r)
+		form(c, coil, Color("#c87533"), -0.5 * r, -0.6 * r, 0.3 * r)
+		c.save(); coil.call(); c.clip()
+		for k in 9: c.fill_rect(-0.62 * r, -0.92 * r + k * 0.08 * r, 0.24 * r, 0.025 * r, Color("#8a4a1e"))
+		c.restore()
+		c.glow(-0.5 * r, -1.04 * r, 0.32 * r, Color("#9ff6ff"), 0.45 + 0.25 * sin(t * 2.0 * PI))
+		form(c, E(c, -0.5 * r, -1.02 * r, 0.2 * r, 0.08 * r), Color("#d7dde6"), -0.5 * r, -1.02 * r, 0.2 * r, {"lw": LW * 0.8})
+	var tor := func(): c.begin(); c.move(-0.3 * r, -0.6 * r); c.line_to(0.3 * r, -0.6 * r); c.line_to(0.34 * r, 0.3 * r); c.line_to(-0.34 * r, 0.3 * r); c.close()
+	form(c, tor, shirt, 0, -0.15 * r, 0.55 * r)
+	c.save(); tor.call(); c.clip()
+	c.fill_rect(-0.36 * r, -0.5 * r, 0.6 * r, 0.7 * r, vest)
+	c.fill_rect(-0.36 * r, -0.5 * r, 0.6 * r, 0.04 * r, sh(vest, -0.2))
+	for yy in [-0.22, 0.02]:
+		c.fill_rect(-0.36 * r, yy * r, 0.6 * r, 0.06 * r, Color("#e6eef2"))
+		c.fill_rect(-0.36 * r, yy * r + 0.025 * r, 0.6 * r, 0.012 * r, Color("#aab4be"))
+	c.fill_rect(-0.4 * r, 0.17 * r, 0.8 * r, 0.09 * r, Color("#6b4a2a"))
+	c.restore()
+	form(c, func(): c.begin(); c.round_rect(-0.3 * r, 0.12 * r, 0.16 * r, 0.18 * r, 0.03 * r), Color("#7a5232"), -0.22 * r, 0.21 * r, 0.1 * r, {"spec": false, "lw": LW * 0.7})
+	head_push(c, r, P)
+	var hx := 0.06 * r
+	var hy := -0.86 * r
+	head(c, r, hx, hy, 0.23 * r, 0.25 * r, skin)
+	for ab in [[0.1, 0.15], [0.18, 0.16], [0.02, 0.17], [0.14, 0.2]]:
+		dot(c, hx + ab[0] * r, hy + ab[1] * r, 0.013 * r, Color(0.3, 0.2, 0.15, 0.5))
+	eyes(c, [[hx + 0.14 * r, hy - 0.0 * r]], 0.05 * r, P)
+	brow(c, hx + 0.14 * r, hy - 0.08 * r, 0.16 * r, 0.9 if P.act != 0 else 0.0)
+	line(c, 0.018 * r, INK, func(): c.move(hx + 0.1 * r, hy + 0.13 * r); c.line_to(hx + 0.22 * r, hy + 0.12 * r))
+	# hard hat
+	form(c, func(): c.begin(); c.oval_path(hx + 0.04 * r, hy - 0.12 * r, 0.34 * r, 0.06 * r), sh(hat, -0.08), hx + 0.04 * r, hy - 0.12 * r, 0.32 * r, {"spec": false})
+	var dome := func(): c.begin(); c.ellipse(hx, hy - 0.13 * r, 0.25 * r, 0.24 * r, 0, PI, TAU); c.close()
+	form(c, dome, hat, hx, hy - 0.22 * r, 0.25 * r)
+	c.save(); dome.call(); c.clip(); c.fill_rect(hx - 0.03 * r, hy - 0.4 * r, 0.06 * r, 0.3 * r, sh(hat, -0.15)); c.restore()
+	if lv == 3:
+		form(c, func(): c.begin(); c.round_rect(hx + 0.17 * r, hy - 0.27 * r, 0.1 * r, 0.1 * r, 0.03 * r), Color("#2a2a30"), hx + 0.22 * r, hy - 0.22 * r, 0.06 * r, {"spec": false, "lw": LW * 0.7})
+		c.glow(hx + 0.3 * r, hy - 0.22 * r, 0.22 * r, Color(1, 0.97, 0.75), 0.7)
+		dot(c, hx + 0.26 * r, hy - 0.22 * r, 0.035 * r, Color("#fffbe0"))
+	c.restore()
+	# jumper clamps: spread to charge, snapped together to fire
+	var nx := 0.44 * r - spread * 0.26 * r + snap * 0.12 * r
+	var ny := -0.3 * r - spread * 0.44 * r - snap * 0.08 * r
+	var fx2 := 0.3 * r + spread * 0.04 * r + snap * 0.28 * r
+	var fy2 := -0.2 * r + spread * 0.2 * r - snap * 0.16 * r
+	var anchor := Vector2(-0.4 * r, -0.12 * r) if lv >= 2 else Vector2(-0.28 * r, 0.18 * r)
+	line(c, 0.035 * r, Color("#1d1d22"), func(): c.move(fx2 - 0.1 * r, fy2 + 0.04 * r); c.quad(0.0, 0.42 * r, anchor.x, anchor.y))
+	limb(c, r, -0.12 * r, -0.5 * r, fx2 - 0.12 * r, fy2 + 0.02 * r, 0.14 * r, sh(shirt, -0.2), glove, 0.18)
+	_clamp(c, r, fx2, fy2, -0.25 - snap * 0.3, Color("#2a2a30"), spread)
+	line(c, 0.035 * r, Color("#c8322b"), func(): c.move(nx - 0.1 * r, ny + 0.04 * r); c.quad(0.12 * r, 0.48 * r, anchor.x + 0.04 * r, anchor.y + 0.04 * r))
+	limb(c, r, 0.12 * r, -0.48 * r, nx - 0.12 * r, ny + 0.02 * r, 0.14 * r, shirt, glove, -0.18)
+	_clamp(c, r, nx, ny, 0.2 + snap * 0.35 - spread * 0.4, Color("#e0443e"), spread)
+	c.restore()
+
+# ---------------- Дед-пиротехник / Fireworks Gramps ----------------
+static func pyro_ang(P: Dictionary) -> float:
+	var G: float = -0.55 + P.arm * 0.4
+	var p = P.ap
+	if p == null:
+		return G
+	if p < 0.42: return lerpf(G, 1.9, eio(p / 0.42))
+	if p < 0.54: return lerpf(1.9, -2.1, eo((p - 0.42) / 0.12))
+	if p < 0.7: return -2.1
+	return lerpf(-2.1, G, eio((p - 0.7) / 0.3))
+
+static func d_pyro(c: Cv, r: float, P: Dictionary) -> void:
+	var lv: int = P.lv
+	var shirt := Color("#1d1d28") if lv == 3 else (Color("#d8452f") if lv == 2 else Color("#2fb5a8"))
+	var flower := GOLD if lv == 3 else (Color("#ffd23a") if lv == 2 else Color("#f7f4ec"))
+	var hatc := Color("#1d1d28") if lv == 3 else (Color("#c8322b") if lv == 2 else Color("#c9b48a"))
+	var skin := Color("#efc6a6")
+	var t: float = P.t
+	# skinny legs, socks and sandals
+	for sp in [[-1.0, 0.0], [1.0, PI]]:
+		var s: float = sp[0]
+		var ph: float = sp[1]
+		var lift := foot(P, ph) * 0.12 * r
+		var lx := s * 0.15 * r + (sin(P.w * TAU + ph) * 0.06 * r if P.w != null else 0.0)
+		var col := sh(skin, -0.15) if s < 0 else skin
+		line(c, 0.09 * r, col, func(): c.move(lx, 0.36 * r); c.line_to(lx, 0.84 * r - lift))
+		form(c, func(): c.begin(); c.round_rect(lx - 0.07 * r, 0.66 * r - lift, 0.14 * r, 0.2 * r, 0.03 * r), Color("#f4f4f4") if s > 0 else Color("#d9d9d9"), lx, 0.76 * r - lift, 0.1 * r, {"spec": false, "lw": LW * 0.7})
+		form(c, func(): c.begin(); c.round_rect(lx - 0.1 * r, 0.86 * r - lift, 0.3 * r, 0.1 * r, 0.04 * r), Color("#7a4a2a") if s > 0 else Color("#5e3a22"), lx + 0.05 * r, 0.91 * r - lift, 0.12 * r, {"spec": false, "lw": LW * 0.7})
+	torso_push(c, r, P)
+	# an old man's stoop
+	c.translate(0, 0.32 * r); c.rotate(0.1); c.translate(0, -0.32 * r)
+	# fireworks on the back
+	if lv < 3:
+		var cw := (0.4 if lv == 2 else 0.34) * r
+		var ch := (0.5 if lv == 2 else 0.44) * r
+		var cx0 := -0.24 * r - cw
+		var cy0 := -0.5 * r
+		var n := 4 if lv == 2 else 3
+		var cols := [Color("#e0443e"), Color("#3aa8ff"), Color("#38e05a"), Color("#ffd23a")]
+		for k in n:
+			var rx := cx0 + (k + 0.6) * cw / (n + 0.2)
+			var top := cy0 - (0.32 + (k % 2) * 0.12) * r
+			line(c, 0.025 * r, Color("#8a5a32"), func(): c.move(rx, cy0 + 0.1 * r); c.line_to(rx, top))
+			form(c, func(): c.begin(); c.move(rx - 0.04 * r, top + 0.14 * r); c.line_to(rx, top - 0.04 * r); c.line_to(rx + 0.04 * r, top + 0.14 * r); c.close(), cols[k], rx, top + 0.06 * r, 0.06 * r, {"spec": false, "lw": LW * 0.6})
+		var crate := func(): c.begin(); c.rect(cx0, cy0, cw, ch)
+		form(c, crate, Color("#b07a44"), cx0 + cw * 0.5, cy0 + ch * 0.5, 0.3 * r, {"spec": false})
+		c.save(); crate.call(); c.clip()
+		for k in 3: c.fill_rect(cx0, cy0 + (k + 1) * ch / 4.0, cw, 0.02 * r, Color("#7a4a22"))
+		c.restore()
+		c.text("!", cx0 + cw * 0.5, cy0 + ch * 0.62, 0.22 * r, Color("#e0443e"))
+	else:
+		for k in 6:
+			var tx := -0.66 * r + (k % 3) * 0.14 * r
+			var ty := -0.62 * r + (k / 3) * 0.2 * r
+			form(c, func(): c.begin(); c.round_rect(tx, ty, 0.13 * r, 0.5 * r, 0.03 * r), Color("#c8322b") if k % 2 == 0 else Color("#f2c14e"), tx + 0.065 * r, ty + 0.25 * r, 0.12 * r, {"spec": false, "lw": LW * 0.7})
+			dot(c, tx + 0.065 * r, ty + 0.03 * r, 0.035 * r, Color("#2a2a30"))
+		c.glow(-0.52 * r, -0.66 * r, 0.25 * r, Color(1, 0.6, 0.2), 0.4 + 0.3 * sin(t * 3.0 * PI))
+	# cane in the far hand
+	var cnx: float = 0.02 * r + P.arm * 0.03 * r
+	line(c, 0.05 * r, Color("#7a4a22") if lv < 3 else Color("#2a2a30"), func(): c.move(cnx, -0.06 * r); c.line_to(cnx + 0.1 * r, 0.62 * r))
+	limb(c, r, -0.14 * r, -0.48 * r, cnx, -0.06 * r, 0.14 * r, sh(shirt, -0.25), skin, 0.2)
+	if lv == 3: dot(c, cnx, -0.1 * r, 0.05 * r, GOLD)
+	# hawaiian shirt
+	var tor := func(): c.begin(); c.move(-0.3 * r, -0.58 * r); c.line_to(0.28 * r, -0.58 * r); c.line_to(0.36 * r, 0.36 * r); c.line_to(-0.36 * r, 0.36 * r); c.close()
+	form(c, tor, shirt, 0, -0.12 * r, 0.55 * r)
+	c.save(); tor.call(); c.clip()
+	for fl in [[-0.18, -0.35], [0.12, -0.2], [-0.1, 0.08], [0.2, 0.2], [-0.28, 0.25], [0.02, -0.48]]:
+		var fx: float = fl[0] * r
+		var fy: float = fl[1] * r
+		for k in 5:
+			var a := k * TAU / 5.0
+			dot(c, fx + cos(a) * 0.045 * r, fy + sin(a) * 0.045 * r, 0.035 * r, flower)
+		dot(c, fx, fy, 0.025 * r, Color("#ff8a1f") if lv < 3 else Color("#f7f4ec"))
+	c.fill_rect(0.1 * r, -0.58 * r, 0.025 * r, 0.96 * r, sh(shirt, -0.3))
+	c.restore()
+	head_push(c, r, P)
+	var hx := 0.08 * r
+	var hy := -0.84 * r
+	head(c, r, hx, hy, 0.23 * r, 0.24 * r, skin)
+	# long white beard
+	form(c, func(): c.begin(); c.move(hx - 0.1 * r, hy + 0.02 * r); c.quad(hx + 0.1 * r, hy + 0.14 * r, hx + 0.27 * r, hy + 0.04 * r); c.quad(hx + 0.28 * r, hy + 0.36 * r, hx + 0.12 * r, hy + 0.56 * r); c.quad(hx - 0.06 * r, hy + 0.36 * r, hx - 0.1 * r, hy + 0.02 * r); c.close(), Color("#f4f4f4"), hx + 0.1 * r, hy + 0.25 * r, 0.25 * r, {"spec": false})
+	line(c, 0.012 * r, Color("#c9cdd3"), func(): c.move(hx + 0.08 * r, hy + 0.2 * r); c.line_to(hx + 0.1 * r, hy + 0.42 * r))
+	oval(c, hx + 0.25 * r, hy + 0.03 * r, 0.06 * r, 0.05 * r, Color("#e88a7a"), 0.0, {"spec": false, "lw": LW * 0.7})
+	if P.hurt > 0.35:
+		eyes(c, [[hx + 0.14 * r, hy - 0.03 * r]], 0.045 * r, P)
+	else:
+		dot(c, hx + 0.15 * r, hy - 0.03 * r, 0.025 * r, INK)
+	c.begin(); c.circle(hx + 0.14 * r, hy - 0.03 * r, 0.065 * r); c.stroke(INK, LW * 0.7)
+	line(c, 0.04 * r, Color("#f4f4f4"), func(): c.move(hx + 0.06 * r, hy - 0.12 * r); c.line_to(hx + 0.22 * r, hy - 0.14 * r))
+	# bucket hat
+	var brim := func(): c.begin(); c.move(hx - 0.3 * r, hy - 0.08 * r); c.quad(hx, hy - 0.2 * r, hx + 0.32 * r, hy - 0.08 * r); c.line_to(hx + 0.26 * r, hy - 0.16 * r); c.quad(hx, hy - 0.26 * r, hx - 0.24 * r, hy - 0.16 * r); c.close()
+	form(c, func(): c.begin(); c.move(hx - 0.2 * r, hy - 0.14 * r); c.quad(hx - 0.2 * r, hy - 0.4 * r, hx, hy - 0.4 * r); c.quad(hx + 0.2 * r, hy - 0.4 * r, hx + 0.2 * r, hy - 0.14 * r); c.close(), hatc, hx, hy - 0.28 * r, 0.22 * r)
+	form(c, brim, sh(hatc, -0.08), hx, hy - 0.14 * r, 0.3 * r, {"spec": false})
+	if lv == 3: c.fill_rect(hx - 0.2 * r, hy - 0.2 * r, 0.4 * r, 0.04 * r, GOLD)
+	c.restore()
+	# throwing arm with a lit firecracker
+	var ka := pyro_ang(P)
+	c.save(); c.translate(0.12 * r, -0.46 * r); c.rotate(ka)
+	sleeve(c, r, 0.38 * r, 0.16 * r, shirt, skin)
+	var hold: bool = P.ap == null or P.ap < 0.5 or P.ap > 0.8
+	if hold:
+		c.save(); c.translate(0.0, 0.44 * r); c.rotate(1.3)
+		form(c, func(): c.begin(); c.round_rect(-0.05 * r, -0.16 * r, 0.1 * r, 0.3 * r, 0.03 * r), Color("#e0443e") if lv < 3 else GOLD, 0, 0, 0.12 * r, {"spec": false, "lw": LW * 0.7})
+		line(c, 0.012 * r, Color("#2a2a30"), func(): c.move(0, -0.16 * r); c.quad(0.04 * r, -0.22 * r, 0.02 * r, -0.27 * r))
+		var fl := 0.6 + 0.4 * absf(sin(t * 10.0 * PI))
+		c.glow(0.02 * r, -0.28 * r, 0.16 * r, Color(1, 0.75, 0.3), fl)
+		star(c, 0.02 * r, -0.28 * r, 0.06 * r * fl + 0.02 * r, 6, Color("#fff3b0"), true)
+		c.restore()
+	c.restore()
+	c.restore()
+
+# ---------------- Дрон (summoned by the hacker) ----------------
+static func d_drone(c: Cv, r: float, P: Dictionary) -> void:
+	var lv: int = P.lv
+	var body := Color("#1b1d24") if lv == 3 else (Color("#2f6b45") if lv == 2 else Color("#5a606b"))
+	var led := Color("#33f0ff") if lv == 3 else (Color("#5dff7a") if lv == 2 else Color("#ff4747"))
+	var t: float = P.t
+	var y0 := -0.2 * r
+	for k in 2:
+		var s := -1.0 if k == 0 else 1.0
+		var ax := s * 0.62 * r
+		var ay := y0 - 0.18 * r
+		line(c, 0.08 * r, sh(body, -0.25) if k == 0 else body, func(): c.move(0, y0); c.line_to(ax, ay))
+		form(c, func(): c.begin(); c.round_rect(ax - 0.07 * r, ay - 0.08 * r, 0.14 * r, 0.13 * r, 0.03 * r), Color("#3a3d46"), ax, ay, 0.07 * r, {"spec": false, "lw": LW * 0.7})
+		c.begin(); c.oval_path(ax, ay - 0.12 * r, 0.36 * r, 0.06 * r); c.fill(Color(1, 1, 1, 0.38)); c.stroke(Color(INK, 0.5), LW * 0.5)
+		var bl := cos(t * 30.0 * PI + k * 1.3) * 0.34 * r
+		line(c, 0.025 * r, Color("#2a2a30"), func(): c.move(ax - bl, ay - 0.12 * r); c.line_to(ax + bl, ay - 0.12 * r))
+	var bd := E(c, 0, y0, 0.36 * r, 0.17 * r)
+	form(c, bd, body, 0, y0, 0.36 * r)
+	c.save(); bd.call(); c.clip(); c.fill_rect(-0.4 * r, y0 - 0.03 * r, 0.8 * r, 0.05 * r, led if lv == 3 else sh(body, 0.3)); c.restore()
+	form(c, E(c, 0.3 * r, y0 + 0.06 * r, 0.11 * r, 0.1 * r), Color("#26272e"), 0.3 * r, y0 + 0.06 * r, 0.1 * r, {"spec": false, "lw": LW * 0.8})
+	c.glow(0.35 * r, y0 + 0.06 * r, 0.18 * r, led, 0.6 + 0.4 * absf(P.act))
+	dot(c, 0.35 * r, y0 + 0.06 * r, 0.045 * r, led)
+	line(c, 0.03 * r, Color("#2a2a30"), func(): c.move(-0.16 * r, y0 + 0.14 * r); c.line_to(-0.2 * r, y0 + 0.27 * r); c.move(0.12 * r, y0 + 0.14 * r); c.line_to(0.16 * r, y0 + 0.27 * r))
+
 # ---------------- per-character overlays (body space, drawn after the critter) ----------------
 static func x_overlay(id: String, c: Cv, r: float, P: Dictionary) -> void:
 	var t: float = P.t
@@ -968,6 +1658,40 @@ static func x_overlay(id: String, c: Cv, r: float, P: Dictionary) -> void:
 					var a := -0.6 + i * 0.24
 					var v := (0.5 + (i % 3) * 0.25) * r
 					c.begin(); c.oval_path(mx + cos(a) * v * k * 2.0, my + sin(a) * v * k * 2.0 + k * k * 0.8 * r, 0.04 * r, 0.03 * r, a); c.fill(Color(g, 1.0 - k))
+		"courier":
+			if P.w != null:
+				for i in 3:
+					var y := (-0.55 + i * 0.38) * r
+					var l := (0.35 + fmod(P.w + i * 0.37, 1.0) * 0.5) * r
+					c.begin(); c.move(-0.9 * r, y); c.line_to(-0.9 * r - l, y)
+					c.stroke(Color(1, 1, 1, 0.6), maxf(1.2, 0.045 * r))
+		"biker":
+			c.save(); c.translate(-0.8 * r, r); c.rotate(-biker_wheelie(P)); c.translate(0.8 * r, -r)
+			var sp := 2.0 if P.w != null else 1.0
+			for i in 2:
+				var ph := fmod(t * sp + i * 0.5, 1.0)
+				puff(c, -1.32 * r - ph * 0.45 * r, 0.58 * r - ph * 0.3 * r, (0.05 + ph * 0.11) * r, (1.0 - ph) * 0.5, Color("#cfcac2"))
+			if P.lv == 3 and (P.w != null or P.act < 0):
+				var fl := 0.65 + 0.35 * absf(sin(t * 4.0 * TAU))
+				c.glow(-1.34 * r, 0.6 * r, 0.3 * r, Color(1, 0.55, 0.15), fl)
+				c.begin(); c.move(-1.24 * r, 0.54 * r); c.quad(-1.4 * r, 0.5 * r, -1.36 * r - 0.3 * r * fl, 0.6 * r); c.quad(-1.4 * r, 0.7 * r, -1.24 * r, 0.66 * r); c.close()
+				c.fill(Color("#ffb03a")); c.stroke(INK, LW * 0.6)
+				star(c, -1.36 * r, 0.6 * r, 0.07 * r * fl, 5, Color("#fff3b0"), true)
+			c.restore()
+		"lineman":
+			torso_push(c, r, P)
+			if P.lv == 3 and fmod(t, 0.5) < 0.3:
+				var a := t * 6.0
+				zig(c, -0.5 * r, -1.08 * r, -0.5 * r + cos(a) * 0.38 * r, -1.18 * r + sin(a) * 0.14 * r, 3, 0.08 * r, Color("#bff6ff"), maxf(1.0, 0.03 * r))
+			if P.act < 0:
+				var k: float = -P.act
+				var an := 0.2 - k * 0.4
+				var n0 := Vector2(0.44 * r - k * 0.26 * r, -0.3 * r - k * 0.44 * r) + Vector2(cos(an), sin(an)) * 0.2 * r
+				var f0 := Vector2(0.3 * r + k * 0.04 * r, -0.2 * r + k * 0.2 * r) + Vector2(cos(-0.25), sin(-0.25)) * 0.2 * r
+				c.glow((n0.x + f0.x) * 0.5, (n0.y + f0.y) * 0.5, 0.35 * r * k, Color(0.6, 0.95, 1.0), 0.7 * k)
+				if k > 0.3:
+					zig(c, n0.x, n0.y, f0.x, f0.y, 4, 0.14 * r, Color("#e6fdff"), maxf(1.2, 0.035 * r * k))
+			c.restore()
 
 ## Music note glyph drawn as shapes (no font dependency).
 static func _note(c: Cv, x: float, y: float, s: float, col: Color, double: bool) -> void:
@@ -982,7 +1706,11 @@ static func _note(c: Cv, x: float, y: float, s: float, col: Color, double: bool)
 		c.begin(); c.move(x + s * 0.02, y - s * 0.75); c.quad(x + s * 0.3, y - s * 0.6, x + s * 0.22, y - s * 0.35); c.quad(x + s * 0.2, y - s * 0.55, x + s * 0.02, y - s * 0.6); c.close(); c.fill(col)
 
 # ---------------- animation system ----------------
-const AMP := {"golem": [0.25, 0.6, 0.7], "owl": [0.5, 1, 1], "frog": [0.15, 0.5, 1.3], "tort": [0.35, 1.4, 1.2], "witch": [0.1, 0.6, 0.6], "bees": [0.6, 1.5, 0.8], "cactus": [0, 0.3, 0.4], "moth": [0.9, 1.3, 1.4]}
+const AMP := {"golem": [0.25, 0.6, 0.7], "owl": [0.5, 1, 1], "frog": [0.15, 0.5, 1.3], "tort": [0.35, 1.4, 1.2], "witch": [0.1, 0.6, 0.6], "bees": [0.6, 1.5, 0.8], "cactus": [0, 0.3, 0.4], "moth": [0.9, 1.3, 1.4],
+	"courier": [0.5, 1.2, 1.0], "biker": [0, 0.4, 0.5], "hacker": [0.2, 0.8, 0.8], "coach": [0.4, 1, 0.9], "paparazzi": [0.3, 0.8, 0.9],
+	"lineman": [0.4, 1, 1], "pyro": [0.3, 1.2, 1], "drone": [0, 0.3, 0.3]}
+## Walk cycle length per character; Frames.WALK_LOOP bakes the same loop.
+const WALK_PER := {"tort": 0.75, "frog": 0.45, "bees": 0.45, "courier": 0.42, "biker": 0.5, "hacker": 0.62, "pyro": 0.72, "drone": 0.4}
 
 static func pose(anim: String, p: float, t: float, id: String) -> Dictionary:
 	var P := {"t": t, "act": 0.0, "w": null, "hurt": 0.0, "blink": fmod(t, 3.4) < 0.12, "ox": 0.0, "oy": 0.0, "sx": 1.0, "sy": 1.0, "rot": 0.0, "alpha": 1.0, "glowA": 0.0, "ap": null, "arm": 0.0, "hy": 0.0, "hr": 0.0, "lean": 0.0, "by": 0.0, "lv": 1}
@@ -991,7 +1719,7 @@ static func pose(anim: String, p: float, t: float, id: String) -> Dictionary:
 	var sway := sin(t * 1.1 + id.length())
 	P.sy = 1.0 + br * 0.03; P.sx = 1.0 - br * 0.022; P.rot = sway * 0.018
 	if anim == "walk":
-		var per := 0.75 if id == "tort" else (0.45 if (id == "frog" or id == "bees") else 0.6)
+		var per: float = WALK_PER.get(id, 0.6)
 		var ph := fmod(t, per) / per
 		P.w = ph
 		if id == "cactus":
@@ -1090,6 +1818,34 @@ static func pose(anim: String, p: float, t: float, id: String) -> Dictionary:
 				else:
 					var k := act * act
 					P.rot = -0.18 * k; P.ox = -0.14 * k; P.sx = 1.0; P.sy = 1.0
+		"courier":
+			if W: P.rot = sin(P.w * TAU) * 0.05 + 0.14
+		"biker":
+			if W: P.oy = sin(P.w * TAU * 2.0) * 0.008; P.rot = 0.0; P.sx = 1.0; P.sy = 1.0
+			if anim == "attack": P.rot = 0.0; P.sx = 1.0; P.sy = 1.0; P.oy = 0.0
+			if anim == "idle": P.rot *= 0.3; P.sx = 1.0; P.sy = 1.0 + (P.sy - 1.0) * 0.3
+		"hacker":
+			if anim == "attack":
+				P.sx = 1.0; P.sy = 1.0; P.oy = 0.0
+				P.ox = 0.04 * act if act > 0 else 0.0; P.rot = 0.04 * act if act > 0 else -0.03 * act
+		"paparazzi":
+			if anim == "attack":
+				P.sx = 1.0; P.sy = 1.0; P.oy = 0.0
+				if act <= 0: P.rot = 0.04 * -act; P.ox = -0.03 * -act
+				else:
+					var k := act * act
+					P.rot = -0.1 * k; P.ox = -0.08 * k
+		"coach":
+			if anim == "attack": P.ox *= 0.5
+		"pyro":
+			if W: P.oy *= 0.5; P.rot = sin(P.w * TAU) * 0.03 + 0.03
+			if anim == "attack": P.ox *= 0.4; P.rot *= 0.6
+		"drone":
+			if anim == "idle" or W or anim == "attack":
+				P.sx = 1.0; P.sy = 1.0
+				P.oy = (sin(P.w * TAU) * 0.03 - 0.05) if W else (sin(t * PI) * 0.06 - 0.05)
+				P.rot = 0.18 if W else 0.0
+				if anim == "attack": P.ox = -0.1 * act if act > 0 else 0.03 * act; P.rot = -0.12 * act if act > 0 else 0.0
 	return P
 
 static func draw_body(c: Cv, id: String, r: float, P: Dictionary) -> void:
@@ -1102,6 +1858,14 @@ static func draw_body(c: Cv, id: String, r: float, P: Dictionary) -> void:
 		"bees": d_bees(c, r, P)
 		"cactus": d_cactus(c, r, P)
 		"moth": d_moth(c, r, P)
+		"courier": d_courier(c, r, P)
+		"biker": d_biker(c, r, P)
+		"hacker": d_hacker(c, r, P)
+		"coach": d_coach(c, r, P)
+		"paparazzi": d_paparazzi(c, r, P)
+		"lineman": d_lineman(c, r, P)
+		"pyro": d_pyro(c, r, P)
+		"drone": d_drone(c, r, P)
 	x_overlay(id, c, r, P)
 
 ## Effects that belong to an animation, drawn in world space (stateless, from progress p).
@@ -1169,6 +1933,37 @@ static func fx(c: Cv, id: String, lv: int, anim: String, p: float, t: float, x: 
 			c.restore()
 			for i in 4:
 				dot(c, ox - i * 0.25 * r, oy + sin(i * 2.0 + t * 5.0) * 0.1 * r, 0.05 * r, Color(0.49, 1, 0.42, maxf(0.0, 0.8 - s2)))
+		if id == "courier" and q < 0.3:
+			var k := q / 0.3
+			star(c, 1.15 * r, -0.12 * r, 0.32 * r * (1.0 - k) + 0.1 * r, 6, Color("#ff9cf6") if lv == 3 else Color("#fff6b0"))
+		if id == "biker" and q < 0.45:
+			var k := q / 0.45
+			for i in 3:
+				puff(c, -0.9 * r - k * 0.6 * r - i * 0.2 * r, 0.85 * r - i * 0.06 * r, (0.12 + k * 0.15) * r, (1.0 - k) * 0.7, Color("#d8c3a5"))
+			if q < 0.3: star(c, 1.35 * r, 0.35 * r, 0.4 * r * (1.0 - q / 0.3) + 0.12 * r, 8, Color("#fff6b0"))
+		if id == "paparazzi" and q < 0.4:
+			var k := q / 0.4
+			c.glow(0.3 * r, -1.05 * r, 1.6 * r, Color(1, 1, 0.95), (1.0 - k) * 0.95)
+			star(c, 0.3 * r, -1.05 * r, 0.45 * r * (1.0 - k) + 0.08 * r, 8, Color.WHITE)
+		if id == "lineman" and q < 0.35:
+			var k := q / 0.35
+			c.glow(0.62 * r, -0.42 * r, 0.5 * r, Color(0.6, 0.95, 1.0), 1.0 - k)
+			star(c, 0.62 * r, -0.42 * r, 0.3 * r * (1.0 - k) + 0.08 * r, 6, Color("#e6fdff"))
+		if id == "hacker" and q < 0.7:
+			var k := q / 0.7
+			var gc := Color("#33f0ff") if lv == 3 else (Color("#5dff7a") if lv == 2 else Color("#9fe6ff"))
+			for i in 3:
+				var kk := k - i * 0.15
+				if kk <= 0.0 or kk >= 1.0: continue
+				c.begin(); c.arc(0.55 * r, -0.45 * r, (0.25 + kk * 0.9) * r, -0.7, 0.7); c.stroke(Color(gc, (1.0 - kk) * 0.9), maxf(1.5, 0.07 * r))
+		if (id == "coach" or id == "pyro") and q < 0.3:
+			var k := q / 0.3
+			c.begin(); c.arc(0.3 * r, -0.6 * r, 0.7 * r, -1.9, -0.4); c.stroke(Color(1, 1, 1, (1.0 - k) * 0.8), maxf(1.5, 0.06 * r))
+			if id == "pyro": star(c, 0.75 * r, -1.0 * r, 0.16 * r * (1.0 - k) + 0.05 * r, 6, Color("#ffd23a"), true)
+		if id == "drone" and q < 0.25:
+			var k := q / 0.25
+			c.glow(0.5 * r, -0.14 * r, 0.4 * r, Color(1, 0.5, 0.4) if lv == 1 else Color(0.5, 1, 0.9), 1.0 - k)
+			star(c, 0.52 * r, -0.14 * r, 0.2 * r * (1.0 - k) + 0.05 * r, 5, Color("#fff6b0"))
 	if anim == "hit" and p < 0.4:
 		star(c, 0.7 * r, -0.1 * r, r * 0.5 * (1.0 - p / 0.4) + 0.1 * r, 8, Color("#fff6b0"))
 	if anim == "death":

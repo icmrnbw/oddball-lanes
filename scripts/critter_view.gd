@@ -9,6 +9,8 @@ extends Node2D
 @export var r := 24.0
 @export var no_ring := false
 @export var auto_time := true
+## Height above the ground (a leap); the shadow stays down and shrinks.
+var lift := 0.0
 var anim := "idle"
 var p := 0.0
 var t := 0.0
@@ -24,24 +26,15 @@ class FrameDraw extends Node2D:
 		material = m
 	func _draw() -> void:
 		var v = view
+		# the fuse frames of a level-up already show the old level in their first half
 		var c = Frames.get_combo(v.id, v.lv, v.r * v.bake_scale())
-		var tex: Texture2D = Frames.texture(c)
-		if tex == null:
-			return
 		var a: String = v.anim
-		var idx: int = Frames.frame_index(c, a, v.p, v.t)
-		if a == "fuse" and v.p < 0.5 and v.lv > 1:
-			# first half of the fuse shows the previous level
-			var c2 = Frames.get_combo(v.id, v.lv - 1, v.r * v.bake_scale())
-			if Frames.texture(c2) != null:
-				c = c2
-				tex = Frames.texture(c)
-		var cell: Vector2i = Frames.cell(c, a, idx)
-		if cell.x < 0:
+		var f: Array = Frames.frame(c, a, Frames.frame_index(c, a, v.p, v.t))
+		if f.is_empty() or f[0] == null:
 			return
+		var tex: Texture2D = f[0]
 		var k: float = v.r / c.r
-		var dst := Rect2(-c.origin * k, Vector2(c.size) * k)
-		draw_texture_rect_region(tex, dst, Rect2(Vector2(cell), Vector2(c.size)))
+		draw_texture_rect(tex, Rect2((f[1] - c.origin) * k, tex.get_size() * k), false)
 
 ## Bake characters a little larger on high-DPI screens so they stay crisp.
 func bake_scale() -> float:
@@ -65,6 +58,7 @@ func refresh() -> void:
 	visible = true
 	P = Critters.pose(anim, p, t, id)
 	_spr.scale.x = -1.0 if side == "b" else 1.0
+	_spr.position.y = -lift
 	var a: float = P.alpha
 	_spr.modulate = Color(a, a, a, a)
 	queue_redraw()
@@ -80,7 +74,7 @@ func _draw() -> void:
 		return
 	_cv.bind(self)
 	var f := -1.0 if side == "b" else 1.0
-	var gs := 1.0 - minf(0.5, -P.oy * 0.6)
+	var gs := 1.0 - minf(0.5, -P.oy * 0.6 + lift / maxf(1.0, r) * 0.35)
 	var al: float = P.alpha
 	_cv.alpha = al
 	_cv.begin(); _cv.oval_path(P.ox * r * f, r * 1.02, r * 1.05 * gs * P.sx, r * 0.26 * gs); _cv.fill(Color(0, 0, 0, 0.28))

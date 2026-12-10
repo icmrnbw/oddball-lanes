@@ -25,6 +25,8 @@ func _run() -> void:
 	Save.d.tutorial = "tut" in OS.get_cmdline_user_args()
 	Save.d.coins = 900; Save.d.gems = 200; Save.d.trophies = 140; Save.d.best = 160
 	Save.d.units.golem.cards = 5
+	if "all" in OS.get_cmdline_user_args():
+		for id in Critters.IDS: Save.d.units[id].unlocked = true
 	await _wait(1.5)
 	main = get_tree().current_scene
 	await _wait(2.0)

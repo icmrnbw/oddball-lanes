@@ -53,5 +53,5 @@ func _run() -> void:
 	var u := InputEventScreenTouch.new(); u.position = T * p; u.pressed = false
 	await _ev(u)
 	await get_tree().process_frame
-	print("SCROLLTEST drag_on_picture=", a, " drag_on_button=", bb, " tap_button=", got[0], " disabled=", btn.disabled)
+	print("SCROLLTEST drag_on_picture=", a, " drag_on_button=", bb, " tap_button=", got[0], " rebuilt=", not is_instance_valid(btn))
 	get_tree().quit()

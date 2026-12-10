@@ -11,8 +11,28 @@ func build() -> void:
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
 	c.add_child(grid)
-	for id in Critters.IDS:
+	# open fighters first, then the ones still to unlock, each in roster order
+	var ids: Array = Critters.IDS.filter(func(i): return Save.d.units[i].unlocked)
+	ids.append_array(Critters.IDS.filter(func(i): return not Save.d.units[i].unlocked))
+	for id in ids:
 		grid.add_child(_card(id))
+	if keep_scroll > 0:
+		var y := keep_scroll
+		keep_scroll = 0
+		_restore_scroll.call_deferred(y)
+
+## Scroll offset to come back to after a rebuild (upgrade, unlock).
+static var keep_scroll := 0
+
+func _restore_scroll(y: int) -> void:
+	await get_tree().process_frame
+	var sc := _scroller()
+	if sc: sc.scroll_vertical = y
+
+func _rebuild() -> void:
+	var sc := _scroller()
+	keep_scroll = sc.scroll_vertical if sc else 0
+	main.go("units")
 
 func _card(id: String) -> Control:
 	var u: Dictionary = Save.d.units[id]
@@ -39,7 +59,7 @@ func _card(id: String) -> Control:
 	_tap_to_open(stage, id)
 	v.add_child(stage)
 	v.add_child(UI.label(Battle.unit_name(id), 26, UI.INK, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
-	var role := UI.label(Critters.ROLE[id] if Save.lang() == "ru" else _role_en(id), 18, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+	var role := UI.label(Battle.unit_role(id), 18, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(role)
 	if u.unlocked:
 		var lvl := Save.unit_level(id)
@@ -64,7 +84,7 @@ func _card(id: String) -> Control:
 				if Save.upgrade(id):
 					Sfx.play("fuse")
 					main.toast(Battle.unit_name(id) + L(" — уровень %d!", " — level %d!") % Save.unit_level(id), UI.GOLD)
-					main.go("units"))
+					_rebuild())
 			v.add_child(up)
 	else:
 		var where := ""
@@ -81,7 +101,7 @@ func _card(id: String) -> Control:
 				Save.unlock(id)
 				Sfx.play("fuse")
 				main.toast(L("Новый боец: ", "New fighter: ") + Battle.unit_name(id), UI.GOLD)
-				main.go("units"))
+				_rebuild())
 		v.add_child(buy)
 	p.add_child(v)
 	return p
@@ -120,7 +140,7 @@ func _open_viewer(id: String) -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0.1, 0.05, 0.02, 0.72)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	main.add_child(dim)
+	main.push_overlay(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -138,7 +158,7 @@ func _open_viewer(id: String) -> void:
 	pnl.add_child(UI.margin(v, 20, 18, 20, 22))
 	var u: Dictionary = Save.d.units[id]
 	v.add_child(UI.label(Battle.unit_name(id), 44, UI.INK, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(UI.label(Critters.ROLE[id] if Save.lang() == "ru" else _role_en(id), 22, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UI.label(Battle.unit_role(id), 22, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER))
 	# stage with the big live model
 	var stage := Control.new()
 	stage.custom_minimum_size = Vector2(0, 430)
@@ -218,6 +238,13 @@ func _stats_text(id: String, k: int) -> String:
 	var m: float = Battle.LV[k] * Save.level_mult(Save.unit_level(id))
 	var parts := []
 	parts.append(L("Здоровье %d", "Health %d") % roundi(d.hp * m))
+	if id == "hacker":
+		var dm: float = (1.0 + 0.6 * (k - 1)) * Save.level_mult(Save.unit_level(id))
+		var dd: Dictionary = Battle.U.drone
+		parts.append(L("Дронов: %d (здоровье %d, урон %d)", "Drones: %d (health %d, damage %d)") % [3 if k == 3 else 2, roundi(dd.hp * dm), roundi(dd.dmg * dm)])
+		parts.append(L("Новый дрон раз в %.0f с", "New drone every %.0f s") % d.rate)
+		parts.append(L("Скорость %d", "Speed %d") % int(d.spd))
+		return " · ".join(parts)
 	if d.has("heal") and int(d.get("dmg", 0)) == 0:
 		parts.append(L("Лечение %d", "Heal %d") % roundi(d.heal * m))
 	else:
@@ -228,6 +255,3 @@ func _stats_text(id: String, k: int) -> String:
 	if id == "bees":
 		parts.append(L("Бойцов: %d", "Bodies: %d") % (5 if k == 3 else 3))
 	return " · ".join(parts)
-
-func _role_en(id: String) -> String:
-	return {"golem": "Shield tank", "frog": "Fast fighter", "owl": "Sniper", "tort": "Area artillery", "witch": "Healer", "bees": "Swarm", "cactus": "Lane anchor", "moth": "Curses"}[id]

@@ -13,9 +13,9 @@ func _run() -> void:
 	await get_tree().create_timer(7.0).timeout
 	var b = main.current
 	var fails := []
-	for att in ["golem", "frog", "bees", "cactus"]:
+	for att in ["golem", "frog", "bees", "cactus", "courier", "biker"]:
 		for lv in [1, 2, 3]:
-			for tgt in ["frog", "bees", "golem", "owl"]:
+			for tgt in ["frog", "bees", "golem", "owl", "biker", "courier", "hacker"]:
 				for li in 3:
 					b.G.lanes[li].p = []; b.G.lanes[li].b = []
 				b.G.lanes[1].p = [{"id": att, "lv": lv}]
@@ -38,11 +38,12 @@ func _run() -> void:
 				var hp0 := 0.0
 				for f in foes: hp0 += f.hp
 				var hp := hp0
+				var landed := false
 				for i in 60 * 25:
 					b.step(1.0 / 60.0)
-					hp = 0.0
-					for f in foes: hp += f.hp
-					if hp < hp0: break
-				if hp >= hp0: fails.append("%s lv%d -> %s" % [att, lv, tgt])
+					# any rival body counts, the hacker's drones included
+					landed = b.G.units.any(func(o): return o.side == "b" and o.hp < o.max)
+					if landed: break
+				if not landed: fails.append("%s lv%d -> %s" % [att, lv, tgt])
 	print("MELEETEST fails=", fails)
 	get_tree().quit(0)

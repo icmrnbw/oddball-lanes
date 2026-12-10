@@ -98,8 +98,20 @@ func build() -> void:
 	if Save.d.tutorial:
 		_rules()
 
+var _rules_dim: Control
+
+## Android back closes the rules card first.
+func on_back() -> bool:
+	if is_instance_valid(_rules_dim):
+		Save.d.tutorial = false
+		Save.save_game()
+		_rules_dim.queue_free()
+		return true
+	return false
+
 func _rules() -> void:
 	var dim := ColorRect.new()
+	_rules_dim = dim
 	dim.color = Color(0.2, 0.08, 0.02, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)

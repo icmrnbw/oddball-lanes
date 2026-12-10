@@ -6,7 +6,7 @@ func build() -> void:
 	var p := UI.panel()
 	var v := UI.vbox(14)
 	v.add_child(_toggle(L("Звуки", "Sound effects"), "sfx"))
-	v.add_child(_toggle(L("Музыка", "Music"), "music"))
+	# no music in the game yet, so no music switch either
 	v.add_child(_toggle(L("Вибрация", "Vibration"), "haptics"))
 	var sp := UI.hbox(10)
 	var sl := UI.label(L("Скорость боя", "Battle speed"), 28, UI.INK, UI.title_font())
@@ -47,7 +47,19 @@ func build() -> void:
 		Save.reset()
 		main.go("home"))
 	c.add_child(reset)
-	c.add_child(UI.label("Oddball Lanes v%s · Godot %s" % [ProjectSettings.get_setting("application/config/version"), Engine.get_version_info().string], 18, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER))
+	var ver := UI.label("Oddball Lanes v%s · Godot %s" % [ProjectSettings.get_setting("application/config/version"), Engine.get_version_info().string], 18, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+	# tester shortcut: seven taps on the version open every fighter
+	ver.mouse_filter = Control.MOUSE_FILTER_STOP
+	var taps := [0]
+	ver.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			taps[0] += 1
+			if taps[0] == 7:
+				for id in Critters.IDS: Save.d.units[id].unlocked = true
+				Save.save_game()
+				Sfx.play("fuse")
+				main.toast(L("Тестовый режим: открыты все бойцы", "Test mode: every fighter unlocked"), UI.GOLD))
+	c.add_child(ver)
 
 func _toggle(text: String, key: String) -> Control:
 	var h := UI.hbox(10)

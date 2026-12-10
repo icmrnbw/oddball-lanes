@@ -15,9 +15,14 @@ const ARENAS := [
 	{"min": 300, "ru": "Ночной рынок", "en": "Night Market", "felt": "#2f4a5e", "unlock": "witch"},
 	{"min": 600, "ru": "Свалка роботов", "en": "Robot Junkyard", "felt": "#4a4f3a", "unlock": "cactus"},
 	{"min": 1000, "ru": "Секретная лаборатория", "en": "Secret Lab", "felt": "#2e5a4a", "unlock": "moth"},
-	{"min": 1500, "ru": "Неоновая крыша", "en": "Neon Rooftop", "felt": "#4b2a6a", "unlock": ""},
-	{"min": 2200, "ru": "Арена легенд", "en": "Legends Arena", "felt": "#6a4a1a", "unlock": ""},
-	{"min": 3000, "ru": "Зал славы", "en": "Hall of Fame", "felt": "#6a1f2a", "unlock": ""},
+	{"min": 1500, "ru": "Неоновая крыша", "en": "Neon Rooftop", "felt": "#4b2a6a", "unlock": "courier"},
+	{"min": 2200, "ru": "Байкерский бар", "en": "Biker Bar", "felt": "#5a3418", "unlock": "biker"},
+	{"min": 3000, "ru": "Красная дорожка", "en": "Red Carpet", "felt": "#6a1f2a", "unlock": "paparazzi"},
+	{"min": 3800, "ru": "Электроподстанция", "en": "Power Substation", "felt": "#575028", "unlock": "lineman"},
+	{"min": 4700, "ru": "Спортзал", "en": "School Gym", "felt": "#2a5a7a", "unlock": "coach"},
+	{"min": 5700, "ru": "Серверная", "en": "Server Room", "felt": "#1f2f4f", "unlock": "hacker"},
+	{"min": 6800, "ru": "Фестиваль огней", "en": "Festival of Lights", "felt": "#5c2245", "unlock": "pyro"},
+	{"min": 8000, "ru": "Арена легенд", "en": "Legends Arena", "felt": "#6a4a1a", "unlock": ""},
 ]
 const STARTER := ["golem", "frog", "owl", "bees"]
 const MAX_LEVEL := 10
@@ -33,6 +38,10 @@ const ROAD := [
 	{"at": 750, "coins": 400}, {"at": 900, "cards": 24}, {"at": 1000, "gems": 60},
 	{"at": 1250, "coins": 700}, {"at": 1500, "cards": 40}, {"at": 1800, "gems": 80},
 	{"at": 2200, "coins": 1200}, {"at": 2600, "cards": 60}, {"at": 3000, "gems": 150},
+	{"at": 3400, "coins": 1500}, {"at": 3800, "cards": 80}, {"at": 4200, "gems": 100},
+	{"at": 4700, "coins": 2000}, {"at": 5200, "cards": 100}, {"at": 5700, "gems": 150},
+	{"at": 6200, "coins": 2600}, {"at": 6800, "cards": 130}, {"at": 7400, "gems": 200},
+	{"at": 8000, "coins": 4000},
 ]
 const QUEST_POOL := [
 	{"id": "play3", "goal": 3, "coins": 60, "ru": "Сыграй 3 матча", "en": "Play 3 matches"},
@@ -57,7 +66,7 @@ func default_data() -> Dictionary:
 		units[id] = {"unlocked": STARTER.has(id), "level": 1, "cards": 0}
 	return {
 		"v": VERSION,
-		"name": "Игрок%d" % (1000 + randi() % 9000),
+		"name": ("Игрок%d" if _default_lang() == "ru" else "Player%d") % (1000 + randi() % 9000),
 		"avatar": "golem",
 		"frame": 0,
 		"trophies": 0, "best": 0,
@@ -77,15 +86,35 @@ func _default_lang() -> String:
 
 func load_game() -> void:
 	d = default_data()
-	if FileAccess.file_exists(PATH):
-		var f := FileAccess.open(PATH, FileAccess.READ)
+	# the .tmp copy only matters if the app died between writing it and the rename
+	for path in [PATH, PATH + ".tmp"]:
+		if not FileAccess.file_exists(path): continue
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f == null: continue
 		var j = JSON.parse_string(f.get_as_text())
-		if j is Dictionary:
+		if j is Dictionary and j.has("units"):
 			_merge(d, j)
+			break
 	d.road = d.road.map(func(x): return int(x))
 	for id in Critters.IDS:
-		if not d.units.has(id):
+		if not (d.units.get(id) is Dictionary):
 			d.units[id] = {"unlocked": false, "level": 1, "cards": 0}
+	for id in STARTER:
+		d.units[id].unlocked = true
+	if not Critters.IDS.has(str(d.avatar)):
+		d.avatar = "golem"
+	# fighters of arenas already reached (new fighters can land on old arenas)
+	_sync_unlocks()
+
+## Unlocks every fighter whose arena the player has reached at least once.
+func _sync_unlocks() -> Array:
+	var out := []
+	for i in range(1, arena_index(int(d.best)) + 1):
+		var u: String = ARENAS[i].unlock
+		if u != "" and d.units.has(u) and not d.units[u].unlocked:
+			d.units[u].unlocked = true
+			out.append(u)
+	return out
 
 func _merge(base: Dictionary, src: Dictionary) -> void:
 	for k in src:
@@ -95,9 +124,14 @@ func _merge(base: Dictionary, src: Dictionary) -> void:
 			base[k] = src[k]
 
 func save_game() -> void:
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	# write a temp file and rename it, so a crash mid-write never eats the save
+	var tmp := PATH + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(d))
+		var ok := f.store_string(JSON.stringify(d))
+		f.close()
+		if ok:
+			DirAccess.rename_absolute(tmp, PATH)
 	changed.emit()
 
 func reset() -> void:
@@ -174,6 +208,8 @@ func add(coins: int = 0, gems: int = 0) -> void:
 func give_cards(n: int) -> Dictionary:
 	var pool := unlocked()
 	var out := {}
+	if pool.is_empty():
+		return out
 	for i in n:
 		var id: String = pool[randi() % pool.size()]
 		out[id] = out.get(id, 0) + 1
@@ -185,8 +221,10 @@ func today() -> String:
 	var t := Time.get_date_dict_from_system()
 	return "%04d-%02d-%02d" % [t.year, t.month, t.day]
 
-func refresh_daily() -> void:
+## New quests and shop offers once per day. Returns true when anything changed.
+func refresh_daily() -> bool:
 	var day := today()
+	var dirty := false
 	if d.quest_day != day:
 		d.quest_day = day
 		var pool := QUEST_POOL.duplicate()
@@ -194,14 +232,33 @@ func refresh_daily() -> void:
 		d.quests = []
 		for q in pool.slice(0, 3):
 			d.quests.append({"id": q.id, "p": 0, "done": false, "claimed": false})
+		dirty = true
 	if d.shop_day != day:
 		d.shop_day = day
-		var ids := Critters.IDS.duplicate()
+		var ids := unlocked()
 		ids.shuffle()
 		d.shop = []
 		for id in ids.slice(0, 3):
-			d.shop.append({"id": id, "cards": 5 + randi() % 6, "price": 60 + randi() % 5 * 20, "bought": false})
-	save_game()
+			d.shop.append(_offer(id))
+		dirty = true
+	else:
+		# older builds offered fighters the player could not use yet
+		var offered: Array = d.shop.map(func(o): return o.id)
+		for i in d.shop.size():
+			var o: Dictionary = d.shop[i]
+			if o.bought or not d.units.has(o.id) or d.units[o.id].unlocked: continue
+			var ids := unlocked().filter(func(x): return not offered.has(x))
+			if ids.is_empty(): continue
+			var id: String = ids[randi() % ids.size()]
+			d.shop[i] = _offer(id)
+			offered.append(id)
+			dirty = true
+	if dirty:
+		save_game()
+	return dirty
+
+func _offer(id: String) -> Dictionary:
+	return {"id": id, "cards": 5 + randi() % 6, "price": 60 + randi() % 5 * 20, "bought": false}
 
 func quest_def(id: String) -> Dictionary:
 	for q in QUEST_POOL:
@@ -278,12 +335,7 @@ func record_match(result: String, opp: Dictionary, rounds: int, info: Dictionary
 	d.stats.games = int(d.stats.games) + 1
 	quest_event("play3")
 	var a1 := arena_index()
-	var new_units := []
-	for i in range(1, a1 + 1):
-		var u: String = ARENAS[i].unlock
-		if u != "" and not d.units[u].unlocked:
-			d.units[u].unlocked = true
-			new_units.append(u)
+	var new_units := _sync_unlocks()
 	d.history.push_front({"res": result, "opp": opp.name, "opp_tr": opp.trophies, "dt": dt, "rounds": rounds, "date": today(), "hp": info.get("hearts", [0, 0])})
 	if d.history.size() > 30: d.history.resize(30)
 	save_game()

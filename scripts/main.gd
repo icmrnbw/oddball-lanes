@@ -14,10 +14,14 @@ var _tr_lbl: Label
 var _name_lbl: Label
 var _avatar: AvatarView
 var _nav_buttons := {}
+var _overlays: Array = []
+var _back_t := -10000
 
 const TABS := ["shop", "units", "home", "quests", "profile"]
 
 func _ready() -> void:
+	# Android's back button must not kill the app; _on_back() decides what it does
+	get_tree().set_quit_on_go_back(false)
 	theme = UI.make_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg = preload("res://scripts/bg.gd").new()
@@ -41,6 +45,44 @@ func _ready() -> void:
 	_safe_area()
 	_refresh_bar()
 	go("home")
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			_on_back()
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST:
+			# the OS may kill a paused app: keep the save fresh and stop the match
+			Save.save_game()
+			if current and current.has_method("on_app_paused"):
+				current.call("on_app_paused")
+		NOTIFICATION_APPLICATION_RESUMED:
+			if Save.refresh_daily() and current_name in ["home", "quests", "shop"]:
+				go(current_name)
+
+## Android back: close the top overlay, then let the screen handle it, then go home.
+func _on_back() -> void:
+	while not _overlays.is_empty():
+		var o = _overlays.pop_back()
+		if is_instance_valid(o) and o.is_inside_tree():
+			o.queue_free()
+			return
+	if current and current.has_method("on_back") and current.call("on_back"):
+		return
+	if current_name == "home":
+		var now := Time.get_ticks_msec()
+		if now - _back_t < 2200:
+			Save.save_game()
+			get_tree().quit()
+			return
+		_back_t = now
+		toast(Save.L("Нажми «Назад» ещё раз для выхода", "Press Back again to exit"))
+		return
+	go("home")
+
+## Shows a full-screen layer above the app that the back button closes first.
+func push_overlay(n: Control) -> void:
+	add_child(n)
+	_overlays.append(n)
 
 func _safe_area() -> void:
 	# keep the UI clear of notches and gesture bars
@@ -68,7 +110,10 @@ func _build_topbar() -> MarginContainer:
 	ph.add_child(_avatar)
 	var pv := UI.vbox(0)
 	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_lbl = UI.label("", 26, UI.INK, UI.title_font())
+	_name_lbl.clip_text = true
+	_name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	pv.add_child(_name_lbl)
 	var trh := UI.hbox(4)
 	var ti := UI.Icon.new(); ti.kind = "trophy"; ti.custom_minimum_size = Vector2(30, 30)
@@ -78,6 +123,8 @@ func _build_topbar() -> MarginContainer:
 	pv.add_child(trh)
 	ph.add_child(pv)
 	prof.add_child(ph)
+	# keep a long nickname inside the button instead of running under the coins
+	ph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	prof.pressed.connect(func(): go("profile"))
 	h.add_child(prof)
 	var coins := UI.pill("coin", "0")
@@ -151,7 +198,12 @@ func go(screen: String, arg = null) -> void:
 	if current:
 		current.queue_free()
 		current = null
+	for o in _overlays:
+		if is_instance_valid(o): o.queue_free()
+	_overlays.clear()
 	get_tree().paused = false
+	if screen in ["home", "quests", "shop"]:
+		Save.refresh_daily()
 	Frames.purge(1200)
 	var full := screen in ["search", "battle", "result"]
 	topbar.visible = not full
