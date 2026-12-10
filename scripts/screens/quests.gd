@@ -208,7 +208,7 @@ func _chest(k: int) -> Control:
 	b.pressed.connect(func():
 		var r := Save.claim_week_chest(k)
 		if not r.is_empty():
-			Sfx.play("coin")
+			Sfx.play("chest")
 			main.toast(reward_text(r), UI.GOLD)
 			_rebuild())
 	v.add_child(b)

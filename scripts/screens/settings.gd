@@ -6,7 +6,7 @@ func build() -> void:
 	var p := UI.panel()
 	var v := UI.vbox(14)
 	v.add_child(_toggle(L("Звуки", "Sound effects"), "sfx"))
-	# no music in the game yet, so no music switch either
+	v.add_child(_toggle(L("Музыка", "Music"), "music"))
 	v.add_child(_toggle(L("Вибрация", "Vibration"), "haptics"))
 	var sp := UI.hbox(10)
 	var sl := UI.label(L("Скорость боя", "Battle speed"), 28, UI.INK, UI.title_font())

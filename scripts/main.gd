@@ -207,6 +207,7 @@ func go(screen: String, arg = null) -> void:
 	if screen in ["home", "quests", "shop"]:
 		Save.refresh_daily()
 	Frames.purge(1200)
+	Sfx.music("battle" if screen == "battle" else "menu")
 	var full := screen in ["search", "battle", "result"]
 	topbar.visible = not full
 	navbar.visible = not full
@@ -242,7 +243,8 @@ func _on_match_end(res: String, info: Dictionary, opponent: Dictionary) -> void:
 	summary.res = res
 	summary.opp = opponent
 	summary.info = info
-	Sfx.play("win" if res == "win" else ("lose" if res == "loss" else "round_win"))
+	if res == "win" and summary.get("arena_up", false): Sfx.play("arena")
+	else: Sfx.play("win" if res == "win" else ("lose" if res == "loss" else "round_win"))
 	go("result", summary)
 
 func toast(text: String, color: Color = UI.CREAM) -> void:

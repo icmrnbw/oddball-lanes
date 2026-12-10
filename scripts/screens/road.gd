@@ -38,7 +38,7 @@ func _milestone(i: int) -> Control:
 	b.pressed.connect(func():
 		var res := Save.claim_road(i)
 		if not res.is_empty():
-			Sfx.play("coin")
+			Sfx.play("chest")
 			main.toast(reward_text(res), UI.GOLD)
 			main.go("road"))
 	h.add_child(b)

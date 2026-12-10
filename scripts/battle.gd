@@ -658,6 +658,7 @@ func step(dt: float) -> void:
 					t.hp = minf(t.max, t.hp + h)
 					_q("heal", t.hp - h0, u.side)
 					G.fx.append({"k": "heal", "x1": u.x, "y1": u.y, "x2": t.x, "y2": t.y, "t": 0.45, "m": 0.45})
+					Sfx.play("heal")
 					text_fx(t.x, t.y - t.r, "+%d" % round(h), Color("#9dff8a"))
 			continue
 		if u.id == "courier" and u.leaps > 0 and G.t > 0.35 and _start_leap(u, foes):
@@ -712,7 +713,7 @@ func step(dt: float) -> void:
 		elif u.id == "tort" or u.id == "pyro":
 			var R: float = U[u.id].splash * S * ((1.6 if u.id == "tort" else 1.4) if u.lv == 3 else 1.0)
 			G.fx.append({"k": "shell", "x1": u.x, "y1": u.y, "x2": tg.x, "y2": tg.y, "t": 0.5, "m": 0.5, "R": R, "src": u, "side": u.side, "li": u.li, "dmg": u.dmg, "done": false, "pyro": u.id == "pyro"})
-			if u.id == "pyro": Sfx.play("crackle")
+			Sfx.play("crackle" if u.id == "pyro" else "amp")
 		elif u.id == "lineman":
 			_chain(u, tg, foes)
 		else:
@@ -769,7 +770,7 @@ func step(dt: float) -> void:
 			G.fx.append({"k": "boom", "x": f.x2, "y": f.y2, "R": f.R, "t": 0.35, "m": 0.35, "c": Color(1, 0.4, 0.25) if f.get("pyro", false) else Color(1, 0.62, 0.26)})
 			G.shake = maxf(G.shake, 0.18); G.shakeA = maxf(G.shakeA, 4.5); G.stop = maxf(G.stop, 0.05)
 			for i in 5: dust(f.x2 + rnd(-f.R, f.R) * 0.7, f.y2 + rnd(-4, 4), f.R * 0.5)
-			Sfx.play("boom")
+			Sfx.play("boom" if f.get("pyro", false) else "wub")
 	# lane resolution
 	for li in 3:
 		if G.result[li] != null: continue
@@ -864,7 +865,7 @@ func _hacker_step(u: Dictionary, tg: Dictionary, d: float, dt: float) -> void:
 	G.spawn.append(dr)
 	_q("drone", 1, u.side)
 	ring(dr.x, dr.y, Color("#5dff7a"))
-	Sfx.play("beep")
+	Sfx.play("drone")
 
 ## Lineman: the bolt jumps to the nearest unhit foe (Lv3: twice) at 60%.
 func _chain(u: Dictionary, tg: Dictionary, foes: Array) -> void:
@@ -907,6 +908,17 @@ func _knock(t: Dictionary, src: Dictionary, dist: float) -> void:
 	t.y = clampf(t.y + dy / dd * dist, t.r, H - t.r)
 	dust(t.x, t.y + t.r * 0.95, t.r)
 
+## Melee fighters each have their own impact; ranged hits use the generic ones.
+func _hit_sound(src: Dictionary, dmg: float, heavy: bool) -> String:
+	match src.id:
+		"golem": return "baton"
+		"frog": return "slash"
+		"bees": return "punch"
+		"cactus": return "clang"
+		"courier": return "lock"
+		"biker": return "crash" if dmg >= 2.0 * float(src.dmg) else "punch"
+	return "hit_heavy" if heavy else "hit"
+
 func hit(src: Dictionary, t: Dictionary, dmg: float) -> void:
 	if not t.alive: return
 	if t.id == "golem": _q("tank:golem", minf(dmg, t.hp), t.side)
@@ -918,7 +930,7 @@ func hit(src: Dictionary, t: Dictionary, dmg: float) -> void:
 	if heavy:
 		G.shake = maxf(G.shake, 0.14); G.shakeA = maxf(G.shakeA, 6.0 if dmg >= 50 else 3.5); G.stop = maxf(G.stop, 0.055)
 		_haptic(18)
-	Sfx.play("hit_heavy" if heavy else "hit")
+	Sfx.play(_hit_sound(src, dmg, heavy))
 	if src.lv == 3 and src.id == "frog": src.hp = minf(src.max, src.hp + dmg * 0.4)
 	if t.lv == 3 and U[t.id].perk == "scald" and U[src.id].range < 40 and src.alive:
 		src.hp -= dmg * 0.3
