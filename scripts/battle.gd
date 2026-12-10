@@ -256,12 +256,25 @@ func next_turn() -> void:
 		_later(0.65, start_battle)
 		return
 	var who: String = G.order[G.turn]
+	if who == "p" and not _player_can_pick():
+		# nothing left that fits anywhere: skip this pick instead of soft-locking
+		_set_prompt(L("Ни одна карта не подходит, ход пропущен", "Nothing fits, pick skipped"), true)
+		G.turn += 1
+		_later(1.2, next_turn)
+		return
 	if who == "p":
 		var surge_txt := L("Рывок! Твой выбор", "Surge! Your pick") if (G.surge and G.order[G.turn] == G.lastLoser) else L("Твой выбор", "Your pick")
 		_set_prompt(surge_txt, true)
 	else:
 		_set_prompt(L("Соперник выбирает…", "Rival is choosing…"), false)
 		bot_turn()
+
+func _player_can_pick() -> bool:
+	for c in G.pool:
+		if c.taken != "": continue
+		for li in 3:
+			if can_place("p", c, li): return true
+	return false
 
 func _set_prompt(t: String, tag: bool) -> void:
 	prompt_lbl.text = t
@@ -277,7 +290,8 @@ func _later(sec: float, fn: Callable) -> void:
 func can_place(side: String, card: Dictionary, li: int) -> bool:
 	var lane: Dictionary = G.lanes[li]
 	if card.kind == "t":
-		if T[card.id].own: return lane[side].size() > 0
+		# own-lane tricks buff the lane itself, so they work on an empty lane too
+		if T[card.id].own: return true
 		return lane["b" if side == "p" else "p"].size() > 0
 	for u in lane[side]:
 		if u.id == card.id: return u.lv < 3
