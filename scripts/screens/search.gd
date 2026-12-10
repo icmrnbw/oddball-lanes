@@ -62,8 +62,16 @@ func build() -> void:
 	cv.add_child(tr_lbl)
 	card.add_child(cv)
 	v.add_child(card)
-	var arena := UI.label(L("Арена: ", "Arena: ") + Save.arena_name(Save.arena_index()), 26, UI.BROWN, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
-	v.add_child(arena)
+	var ai := Save.arena_index()
+	var av := UI.vbox(0)
+	av.alignment = BoxContainer.ALIGNMENT_CENTER
+	av.custom_minimum_size = Vector2(0, 100)
+	av.add_child(UI.label(L("Арена %d", "Arena %d") % (ai + 1), 22, Color("#f3d2b8"), UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
+	av.add_child(UI.outlined(Save.arena_name(ai), 40))
+	v.add_child(ArenaArt.panel(ai, av, 0.3))
+	# bake the match board while the search runs (size of the last match)
+	if ArenaArt.last_board != Vector2.ZERO:
+		ArenaArt.bake(self, ai, ArenaArt.last_board, ArenaArt.last_scale, false, func(_t): pass)
 	cancel = UI.button(L("Отмена", "Cancel"), Color("#f2efe6"), 30, 80)
 	cancel.pressed.connect(func(): main.go("home"))
 	v.add_child(cancel)

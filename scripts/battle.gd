@@ -97,6 +97,8 @@ var under_fx: FxLayer
 var units_layer: Node2D
 var over_fx: FxLayer
 var board_bg: BoardBg
+var floor_node: ArenaFloor
+var arena := 0
 var banner: Label
 var prompt_lbl: Label
 var speed_btn: Button
@@ -172,6 +174,9 @@ func _build_ui() -> void:
 	root.add_child(board_wrap)
 	world = Node2D.new()
 	board_wrap.add_child(world)
+	arena = Save.arena_index()
+	floor_node = ArenaFloor.new(); floor_node.arena = arena
+	world.add_child(floor_node)
 	board_bg = BoardBg.new(); board_bg.game = self
 	world.add_child(board_bg)
 	under_fx = FxLayer.new(); under_fx.game = self; under_fx.under = true
@@ -222,6 +227,8 @@ func _resize() -> void:
 	W = board_wrap.size.x
 	H = board_wrap.size.y
 	S = minf(W / 360.0, H / 560.0)
+	if W > 8 and H > 8:
+		floor_node.set_board(W, H)
 	if G.has("phase") and G.phase != "battle":
 		_rebuild_plan()
 
@@ -1258,21 +1265,39 @@ func _toggle_pause() -> void:
 # ======================================================================
 # drawing layers
 # ======================================================================
+## The arena floor, baked once per board size (see ArenaArt).
+class ArenaFloor extends Node2D:
+	var arena := 0
+	var w := 0.0
+	var h := 0.0
+	var tex: Texture2D
+	func set_board(nw: float, nh: float) -> void:
+		if is_equal_approx(nw, w) and is_equal_approx(nh, h): return
+		w = nw; h = nh
+		tex = null
+		queue_redraw()
+		var want := Vector2(w, h)
+		var sc := ArenaArt.pixel_scale(self)
+		ArenaArt.last_board = want
+		ArenaArt.last_scale = sc
+		ArenaArt.bake(self, arena, want, sc, false, func(t):
+			if is_instance_valid(self) and want == Vector2(w, h):
+				tex = t
+				queue_redraw())
+	func _draw() -> void:
+		if w <= 0.0: return
+		if tex != null: draw_texture_rect(tex, Rect2(0, 0, w, h), false)
+		else: ArenaArt.draw_fallback(self, arena, w, h)
+
 class BoardBg extends Node2D:
 	var game
+	var cv := Cv.new()
 	func _draw() -> void:
 		var g = game
 		var W: float = g.W
 		var H: float = g.H
-		var felt := Color(Save.ARENAS[Save.arena_index()].felt)
-		draw_rect(Rect2(0, 0, W, H), felt.darkened(0.12))
-		for li in 3:
-			var x0 := li * W / 3.0
-			draw_rect(Rect2(x0 + 4, 6, W / 3.0 - 8, H - 12), felt.lightened(0.08) if li % 2 == 1 else felt)
-			_dashed_rect(Rect2(x0 + 8, 10, W / 3.0 - 16, H - 20), Color(1, 0.965, 0.89, 0.18))
-		draw_rect(Rect2(0, 0, W, H * 0.24), Color(1, 0.3, 0.42, 0.16))
-		draw_rect(Rect2(0, H * 0.76, W, H * 0.24), Color(0.23, 0.66, 1, 0.16))
-		draw_line(Vector2(0, H / 2), Vector2(W, H / 2), Color(1, 0.965, 0.89, 0.35), 2)
+		cv.bind(self)
+		ArenaArt.draw_ambient(cv, g.arena, W, H, g._time)
 		if g.G.is_empty(): return
 		var G: Dictionary = g.G
 		if G.phase == "draft" and G.sel != -1:
@@ -1310,10 +1335,6 @@ class BoardBg extends Node2D:
 	func _text(f: Font, s: String, pos: Vector2, sz: int, col: Color) -> void:
 		var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 		draw_string(f, pos - Vector2(w / 2, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
-	func _dashed_rect(r: Rect2, c: Color) -> void:
-		var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
-		for i in 4:
-			draw_dashed_line(pts[i], pts[i + 1], c, 2.0, 12.0)
 
 class FxLayer extends Node2D:
 	var game

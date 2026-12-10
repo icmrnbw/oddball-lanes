@@ -47,9 +47,14 @@ func build() -> void:
 	p.add_child(pv)
 	v.add_child(p)
 	if data.get("arena_up", false):
-		var au := UI.outlined(L("Новая арена: ", "New arena: ") + Save.arena_name(int(data.arena)), 40, UI.GOLD)
+		var av := UI.vbox(0)
+		av.alignment = BoxContainer.ALIGNMENT_CENTER
+		av.custom_minimum_size = Vector2(0, 110)
+		av.add_child(UI.label(L("Новая арена!", "New arena!"), 24, UI.GOLD, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
+		var au := UI.outlined(Save.arena_name(int(data.arena)), 42)
 		au.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(au)
+		av.add_child(au)
+		v.add_child(ArenaArt.panel(int(data.arena), av, 0.3))
 	for u in data.get("new_units", []):
 		var row := UI.hbox(10)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER

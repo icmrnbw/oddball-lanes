@@ -8,14 +8,13 @@ func build() -> void:
 	var ri := 0
 	for ai in Save.ARENAS.size():
 		var ar: Dictionary = Save.ARENAS[ai]
-		var ap := UI.panel(Color(ar.felt))
 		var av := UI.vbox(4)
 		av.add_child(UI.outlined(Save.arena_name(ai), 40, UI.CREAM if best >= ar.min else Color("#c9b9a8")))
 		var sub: String = L("от %d кубков", "from %d trophies") % ar.min
 		if ar.unlock != "": sub += L(" · боец: ", " · fighter: ") + Battle.unit_name(ar.unlock)
 		av.add_child(UI.label(sub, 20, Color("#f3d2b8"), UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER))
-		ap.add_child(av)
-		c.add_child(ap)
+		# static pictures here: thirteen live ones would redraw every frame
+		c.add_child(ArenaArt.panel(ai, av, 0.35 if best >= ar.min else 0.62, 14, 10, -1.0, false))
 		var top: int = Save.ARENAS[ai + 1].min if ai + 1 < Save.ARENAS.size() else 99999
 		while ri < Save.ROAD.size() and Save.ROAD[ri].at < top:
 			c.add_child(_milestone(ri))

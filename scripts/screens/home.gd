@@ -6,10 +6,10 @@ func build() -> void:
 	var ai := Save.arena_index()
 	var ar: Dictionary = Save.ARENAS[ai]
 	# arena card
-	var card := UI.panel(Color(ar.felt))
 	var v := UI.vbox(6)
 	v.add_child(UI.label(L("Арена %d", "Arena %d") % (ai + 1), 24, Color("#f3d2b8"), UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(UI.outlined(Save.arena_name(ai), 54))
+	var an := Save.arena_name(ai)
+	v.add_child(UI.outlined(an, 54 if an.length() <= 18 else 44))
 	var stage := Control.new()
 	stage.custom_minimum_size = Vector2(0, 260)
 	v.add_child(stage)
@@ -50,8 +50,7 @@ func build() -> void:
 		v.add_child(tl)
 	else:
 		v.add_child(UI.label(L("Высшая арена!", "Top arena!"), 22, UI.CREAM, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER))
-	card.add_child(v)
-	c.add_child(card)
+	c.add_child(ArenaArt.panel(ai, v, 0.12, 14, 10, 0.5))
 	# play
 	var play := UI.button(L("В БОЙ!", "BATTLE!"), UI.GOLD, 54, 130)
 	play.pressed.connect(func(): main.go("search"))
