@@ -28,6 +28,18 @@ static func back(x: float) -> float:
 	var k := 1.9
 	return 1.0 + (k + 1.0) * pow(x - 1.0, 3.0) + k * pow(x - 1.0, 2.0)
 
+## Idle loop phase 0..1. The frame cache bakes idle as one 2 s loop, so timed
+## idle gestures run on this phase and loop without a jump.
+static func idle_u(P: Dictionary) -> float:
+	return fposmod(P.t, 2.0) / 2.0
+
+## Gesture envelope: 0 before a, eases up to 1 by b, holds to c, back to 0 by d.
+static func env(u: float, a: float, b: float, c: float, d: float) -> float:
+	if u <= a or u >= d: return 0.0
+	if u < b: return eio((u - a) / (b - a))
+	if u <= c: return 1.0
+	return 1.0 - eio((u - c) / (d - c))
+
 ## Shaded form: flat cel fill, one hard shadow tone (offset light shape), specular, ink outline.
 static func form(c: Cv, build: Callable, base: Color, x: float, y: float, s: float, o: Dictionary = {}) -> void:
 	var d: float = s * o.get("sd", 0.17)
@@ -95,12 +107,13 @@ static func star(c: Cv, x: float, y: float, R: float, n: int, col: Color, soft: 
 static func foot(P: Dictionary, ph: float) -> float:
 	return 0.0 if P.w == null else maxf(0.0, sin(P.w * TAU + ph))
 
-static func legs(c: Cv, r: float, P: Dictionary, pants: Color, boot: Color, spread: float = 0.17) -> void:
+## Two legs; stride and lift set how far each foot travels and rises in the walk.
+static func legs(c: Cv, r: float, P: Dictionary, pants: Color, boot: Color, spread: float = 0.17, stride: float = 0.06, lift_k: float = 0.13) -> void:
 	for sp in [[-1.0, 0.0], [1.0, PI]]:
 		var s: float = sp[0]
 		var ph: float = sp[1]
-		var lift := foot(P, ph) * 0.13 * r
-		var lx := s * spread * r + (sin(P.w * TAU + ph) * 0.06 * r if P.w != null else 0.0)
+		var lift := foot(P, ph) * lift_k * r
+		var lx := s * spread * r + (sin(P.w * TAU + ph) * stride * r if P.w != null else 0.0)
 		form(c, func(): c.begin(); c.round_rect(lx - 0.12 * r, 0.3 * r, 0.24 * r, 0.58 * r - lift, 0.06 * r), sh(pants, -0.22) if s < 0 else pants, lx, 0.55 * r, 0.3 * r, {"spec": false})
 		form(c, func():
 			c.begin(); c.move(lx - 0.14 * r, 0.98 * r - lift); c.line_to(lx - 0.14 * r, 0.8 * r - lift); c.line_to(lx + 0.1 * r, 0.8 * r - lift)
@@ -887,14 +900,17 @@ static func d_courier(c: Cv, r: float, P: Dictionary) -> void:
 	var skin := Color("#e9b48a")
 	var t: float = P.t
 	var st: float = P.act if P.act > 0 else 0.0
-	legs(c, r, P, Color("#2a2d3a") if lv == 3 else Color("#3a4152"), neon if lv == 3 else Color("#f4f4f4"), 0.15)
+	var idle: bool = P.anim == "idle"
+	var u := idle_u(P)
+	# long running strides with high back kicks
+	legs(c, r, P, Color("#2a2d3a") if lv == 3 else Color("#3a4152"), neon if lv == 3 else Color("#f4f4f4"), 0.15, 0.15, 0.24)
 	torso_push(c, r, P)
 	# far arm swings opposite the lock arm
 	c.save(); c.translate(-0.14 * r, -0.48 * r); c.rotate(0.25 - P.arm * 0.7 - st * 0.4)
 	sleeve(c, r, 0.42 * r, 0.15 * r, sh(jac, -0.3), skin)
 	c.restore()
 	# insulated delivery box on the back
-	var bob: float = absf(sin(P.w * TAU)) * 0.035 * r if P.w != null else 0.0
+	var bob: float = absf(sin(P.w * TAU)) * 0.05 * r if P.w != null else (absf(sin(u * TAU * 2.0 - 0.8)) * 0.035 * r if idle else 0.0)
 	var bw := (0.6 if lv >= 2 else 0.54) * r
 	var bh := (0.64 if lv >= 2 else 0.58) * r
 	var bx := -0.22 * r - bw
@@ -955,8 +971,10 @@ static func d_courier(c: Cv, r: float, P: Dictionary) -> void:
 	c.restore()
 	# near arm swinging a bike U-lock
 	var ka := courier_ang(P)
+	# the lock swings from the hand, lagging the bounce or the stride
+	var swing: float = sin(u * TAU * 2.0 - 1.4) * 0.22 if idle else (sin(P.w * TAU - 1.0) * 0.2 if P.w != null else 0.0)
 	c.save(); c.translate(0.12 * r, -0.48 * r); c.rotate(ka)
-	c.save(); c.translate(0, 0.4 * r)
+	c.save(); c.translate(0, 0.4 * r); c.rotate(swing)
 	var uw := (0.12 if lv == 1 else 0.14) * r
 	var ul := (0.5 if lv == 1 else 0.6) * r
 	var steel := neon if lv == 3 else Color("#c3cbd6")
@@ -1106,6 +1124,14 @@ static func biker_wheelie(P: Dictionary) -> float:
 	return (0.3 * -P.act) if P.act < 0 else (-0.04 * P.act)
 
 # ---------------- Хакер / Hacker (summons drones) ----------------
+## Хакер idle: winds up over the keyboard (u 0.53..0.71) and slams Enter at 0.75.
+static func hacker_enter(u: float) -> float:
+	if u < 0.53 or u >= 0.73: return 0.0
+	return eo(minf(1.0, (u - 0.53) / 0.16))
+
+static func hacker_slam(u: float) -> float:
+	return env(u, 0.71, 0.75, 0.76, 0.86)
+
 static func d_hacker(c: Cv, r: float, P: Dictionary) -> void:
 	var lv: int = P.lv
 	var hood := Color("#1b1d24") if lv == 3 else (Color("#2f6b45") if lv == 2 else Color("#7b8190"))
@@ -1114,6 +1140,13 @@ static func d_hacker(c: Cv, r: float, P: Dictionary) -> void:
 	var t: float = P.t
 	var up: float = -P.act if P.act < 0 else 0.0
 	var st: float = P.act if P.act > 0 else 0.0
+	var idle: bool = P.anim == "idle"
+	var u := idle_u(P)
+	var ent := hacker_enter(u) if idle else 0.0
+	var imp := hacker_slam(u) if idle else 0.0
+	var typing: bool = P.act == 0 and ent == 0.0
+	# screen light on the face flickers while he types and flares on Enter
+	var flick: float = (0.07 * sin(t * 41.0) + 0.05 * sin(t * 23.0 + 1.0)) if typing else 0.0
 	legs(c, r, P, Color("#22232a") if lv == 3 else Color("#3b4a7a"), Color("#e9e4d8"), 0.15)
 	torso_push(c, r, P)
 	if lv >= 2:
@@ -1126,7 +1159,7 @@ static func d_hacker(c: Cv, r: float, P: Dictionary) -> void:
 		if lv == 3:
 			form(c, func(): c.begin(); c.ellipse(-0.36 * r, -0.62 * r, 0.13 * r, 0.06 * r, -0.5, 0, PI); c.close(), Color("#c3cbd6"), -0.36 * r, -0.62 * r, 0.1 * r, {"spec": false, "lw": LW * 0.7})
 	# far arm types on the keyboard
-	limb(c, r, -0.1 * r, -0.5 * r, 0.24 * r, -0.21 * r + sin(t * 6.0 * PI + 1.5) * 0.015 * r, 0.14 * r, sh(hood, -0.25), skin, 0.15)
+	limb(c, r, -0.1 * r, -0.5 * r, 0.24 * r, -0.21 * r + (sin(t * 6.0 * PI + 1.5) * 0.015 * r if typing else imp * 0.015 * r), 0.14 * r, sh(hood, -0.25), skin, 0.15)
 	var tor := func(): c.begin(); c.move(-0.32 * r, -0.58 * r); c.quad(-0.02 * r, -0.68 * r, 0.28 * r, -0.58 * r); c.line_to(0.34 * r, 0.3 * r); c.quad(0, 0.36 * r, -0.36 * r, 0.3 * r); c.close()
 	form(c, tor, hood, 0, -0.15 * r, 0.6 * r)
 	c.save(); tor.call(); c.clip()
@@ -1141,7 +1174,7 @@ static func d_hacker(c: Cv, r: float, P: Dictionary) -> void:
 	var face := E(c, hx + 0.07 * r, hy + 0.03 * r, 0.19 * r, 0.21 * r)
 	form(c, face, skin, hx + 0.07 * r, hy + 0.03 * r, 0.21 * r, {"spec": false})
 	c.save(); face.call(); c.clip()
-	c.begin(); c.circle(hx + 0.3 * r, hy + 0.12 * r, 0.24 * r); c.fill(Color(glw, 0.22 + st * 0.25), false)
+	c.begin(); c.circle(hx + 0.3 * r, hy + 0.12 * r, 0.24 * r); c.fill(Color(glw, 0.22 + st * 0.25 + flick + imp * 0.3), false)
 	c.restore()
 	c.begin(); c.ellipse(hx + 0.07 * r, hy + 0.03 * r, 0.21 * r, 0.23 * r, 0, PI * 0.42, PI * 1.62); c.stroke(INK, 0.06 * r + LW * 2.0)
 	c.begin(); c.ellipse(hx + 0.07 * r, hy + 0.03 * r, 0.21 * r, 0.23 * r, 0, PI * 0.42, PI * 1.62); c.stroke(sh(hood, 0.12), 0.06 * r)
@@ -1166,21 +1199,29 @@ static func d_hacker(c: Cv, r: float, P: Dictionary) -> void:
 	c.restore()
 	# laptop: keyboard, typing hand, then the lid seen from behind
 	var lt := Color("#c9d3dc") if lv == 1 else Color("#2a2a30")
+	# the laptop jolts when Enter is slammed
+	c.save(); c.translate(0, imp * 0.025 * r)
 	form(c, func(): c.begin(); c.move(0.14 * r, -0.17 * r); c.line_to(0.68 * r, -0.15 * r); c.line_to(0.72 * r, -0.07 * r); c.line_to(0.18 * r, -0.09 * r); c.close(), sh(lt, -0.15), 0.43 * r, -0.12 * r, 0.3 * r, {"spec": false, "lw": LW * 0.8})
-	var hxp: float = 0.3 * r + up * 0.1 * r - st * 0.02 * r
-	var hyp: float = -0.21 * r - up * 0.64 * r + (sin(t * 6.0 * PI) * 0.02 * r if P.act == 0 else 0.0)
+	c.restore()
+	# idle: the fist goes up over the screen, then comes down on Enter
+	var hxp: float = 0.3 * r + up * 0.1 * r - st * 0.02 * r + ent * 0.15 * r
+	var hyp: float = -0.21 * r - up * 0.64 * r - ent * 0.62 * r + imp * 0.02 * r + (sin(t * 6.0 * PI) * 0.02 * r if typing else 0.0)
 	limb(c, r, 0.12 * r, -0.48 * r, hxp, hyp, 0.14 * r, hood, skin, -0.22)
 	if up > 0.45:
 		line(c, 0.03 * r, skin, func(): c.move(hxp + 0.01 * r, hyp - 0.02 * r); c.line_to(hxp + 0.03 * r, hyp - 0.13 * r))
+	if imp > 0.3:
+		star(c, hxp + 0.05 * r, hyp + 0.03 * r, 0.16 * r * imp, 4, Color("#fffbe0"), true)
+	c.save(); c.translate(0, imp * 0.025 * r); c.rotate(-imp * 0.04)
 	var lid := func(): c.begin(); c.move(0.42 * r, -0.15 * r); c.line_to(0.7 * r, -0.13 * r); c.line_to(0.63 * r, -0.66 * r); c.line_to(0.36 * r, -0.68 * r); c.close()
 	form(c, lid, lt, 0.53 * r, -0.4 * r, 0.32 * r)
 	var lgx := 0.53 * r
 	var lgy := -0.41 * r
 	if lv == 1:
+		if imp > 0.0: c.glow(lgx, lgy, 0.28 * r, glw, imp * 0.8)
 		c.begin(); c.round_rect(lgx - 0.1 * r, lgy - 0.06 * r, 0.2 * r, 0.12 * r, 0.03 * r); c.fill(Color("#2a2a30"))
 		c.text("</>", lgx, lgy + 0.04 * r, 0.11 * r, Color("#9fe6ff"))
 	else:
-		c.glow(lgx, lgy, 0.24 * r, glw, 0.55 + 0.25 * sin(t * TAU) + st * 0.4)
+		c.glow(lgx, lgy, 0.24 * r, glw, 0.55 + 0.25 * sin(t * TAU) + st * 0.4 + imp * 0.45)
 		c.begin(); c.circle(lgx, lgy, 0.08 * r); c.stroke(glw, maxf(1.0, 0.03 * r))
 		dot(c, lgx, lgy, 0.03 * r, glw)
 		if lv == 3:
@@ -1188,17 +1229,46 @@ static func d_hacker(c: Cv, r: float, P: Dictionary) -> void:
 				var a := k * TAU / 3.0 + t * PI
 				dot(c, lgx + cos(a) * 0.13 * r, lgy + sin(a) * 0.13 * r, 0.02 * r, glw)
 	c.restore()
+	if idle:
+		# bits of data drift up off the screen; a burst on Enter
+		var nb := 1 + lv
+		for k in nb:
+			var ph := fposmod(u * 2.0 + float(k) / nb, 1.0)
+			var al := minf(1.0, ph * 6.0) * (1.0 - ph)
+			var bx := 0.44 * r + float(k % 3) * 0.08 * r + sin(ph * 5.0 + k) * 0.03 * r
+			var by := -0.74 * r - ph * 0.5 * r
+			c.begin(); c.rect(bx - 0.04 * r, by - 0.04 * r, 0.08 * r, 0.08 * r); c.fill(Color(glw, al * 0.95))
+		if imp > 0.2:
+			for k in 4:
+				var a := -2.4 + k * 0.45
+				var d := (0.2 + (1.0 - imp) * 0.25) * r
+				c.begin(); c.rect(0.53 * r + cos(a) * d - 0.035 * r, -0.66 * r + sin(a) * d - 0.035 * r, 0.07 * r, 0.07 * r); c.fill(Color(glw, imp))
+	c.restore()
 
 # ---------------- Физрук / Gym Coach ----------------
+## Физрук idle loop: a dip and a toss (u 0..0.15), the ball flies until 0.45
+## and is caught, then the whistle goes to the mouth (u 0.6..0.9).
+const COACH_FLY := [0.15, 0.45]
+
 static func coach_ang(P: Dictionary) -> float:
 	var G: float = -0.62 + P.arm * 0.5
 	var p = P.ap
 	if p == null:
+		if P.anim != "idle": return G
+		var u := idle_u(P)
+		if u < 0.07: return lerpf(G, G + 0.14, eio(u / 0.07))
+		if u < 0.15: return lerpf(G + 0.14, -1.3, eo((u - 0.07) / 0.08))
+		if u < 0.45: return lerpf(-1.3, -1.05, eio((u - 0.15) / 0.3))
+		if u < 0.58: return lerpf(-1.05, G, eio((u - 0.45) / 0.13))
 		return G
 	if p < 0.42: return lerpf(G, 2.7, eio(p / 0.42))
 	if p < 0.54: return lerpf(2.7, -1.6, eo((p - 0.42) / 0.12))
 	if p < 0.7: return -1.6 + sin((p - 0.54) / 0.16 * PI) * 0.1
 	return lerpf(-1.6, G, eio((p - 0.7) / 0.3))
+
+## Where the coach's hand holds the ball for arm angle ka (torso space).
+static func coach_hand(ka: float, r: float) -> Vector2:
+	return Vector2(0.12 * r - sin(ka) * 0.58 * r, -0.48 * r + cos(ka) * 0.58 * r)
 
 static func d_coach(c: Cv, r: float, P: Dictionary) -> void:
 	var lv: int = P.lv
@@ -1207,7 +1277,12 @@ static func d_coach(c: Cv, r: float, P: Dictionary) -> void:
 	var skin := Color("#e8b48f")
 	var hair := Color("#4a2e1e")
 	var t: float = P.t
-	legs(c, r, P, suit, Color("#f4f4f4"), 0.17)
+	var idle: bool = P.anim == "idle"
+	var u := idle_u(P)
+	var fly: bool = idle and u > COACH_FLY[0] and u < COACH_FLY[1]
+	var blow: bool = idle and env(u, 0.6, 0.66, 0.82, 0.9) > 0.5
+	# high knees on the march
+	legs(c, r, P, suit, Color("#f4f4f4"), 0.17, 0.07, 0.21)
 	torso_push(c, r, P)
 	# tracksuit top with a belly
 	var tor := func(): c.begin(); c.move(-0.34 * r, -0.6 * r); c.line_to(0.2 * r, -0.6 * r); c.quad(0.68 * r, -0.12 * r, 0.38 * r, 0.32 * r); c.line_to(-0.38 * r, 0.32 * r); c.close()
@@ -1217,11 +1292,17 @@ static func d_coach(c: Cv, r: float, P: Dictionary) -> void:
 	c.fill_rect(-0.45 * r, 0.18 * r, 0.95 * r, 0.08 * r, sh(suit, -0.3))
 	c.restore()
 	form(c, func(): c.begin(); c.round_rect(-0.2 * r, -0.66 * r, 0.4 * r, 0.12 * r, 0.05 * r), sh(suit, -0.15), 0, -0.6 * r, 0.2 * r, {"spec": false, "lw": LW * 0.8})
-	# whistle on a cord
+	# whistle on a cord: swings with the march, goes up to the mouth in idle
 	var wc := GOLD if lv == 3 else Color("#c3cbd6")
-	line(c, 0.014 * r, Color("#e0443e") if lv < 3 else GOLD, func(): c.move(-0.06 * r, -0.62 * r); c.quad(0.04 * r, -0.4 * r, 0.2 * r, -0.36 * r))
-	form(c, func(): c.begin(); c.round_rect(0.17 * r, -0.4 * r, 0.14 * r, 0.07 * r, 0.03 * r), wc, 0.24 * r, -0.37 * r, 0.07 * r, {"spec": false, "lw": LW * 0.7})
-	oval(c, 0.2 * r, -0.33 * r, 0.05 * r, 0.05 * r, wc, 0.0, {"spec": false, "lw": LW * 0.7})
+	var cord := Color("#e0443e") if lv < 3 else GOLD
+	if blow:
+		line(c, 0.014 * r, cord, func(): c.move(-0.06 * r, -0.62 * r); c.quad(0.16 * r, -0.56 * r, 0.28 * r, -0.7 * r))
+	else:
+		var sw: float = sin(P.w * TAU) * 0.035 * r if P.w != null else 0.0
+		var up: float = absf(sin(P.w * TAU)) * 0.025 * r if P.w != null else 0.0
+		line(c, 0.014 * r, cord, func(): c.move(-0.06 * r, -0.62 * r); c.quad(0.04 * r - sw, -0.4 * r, 0.2 * r - sw, -0.36 * r - up))
+		form(c, func(): c.begin(); c.round_rect(0.17 * r - sw, -0.4 * r - up, 0.14 * r, 0.07 * r, 0.03 * r), wc, 0.24 * r - sw, -0.37 * r - up, 0.07 * r, {"spec": false, "lw": LW * 0.7})
+		oval(c, 0.2 * r - sw, -0.33 * r - up, 0.05 * r, 0.05 * r, wc, 0.0, {"spec": false, "lw": LW * 0.7})
 	# megaphone (lv3) slung on the hip
 	if lv == 3:
 		c.save(); c.translate(-0.3 * r, 0.06 * r); c.rotate(0.5)
@@ -1245,23 +1326,42 @@ static func d_coach(c: Cv, r: float, P: Dictionary) -> void:
 	else:
 		form(c, func(): c.begin(); c.ellipse(hx - 0.02 * r, hy - 0.06 * r, 0.25 * r, 0.2 * r, 0, PI * 0.95, TAU * 1.02); c.close(), hair, hx, hy - 0.15 * r, 0.25 * r, {"spec": false})
 		c.save(); c.begin(); c.oval_path(hx, hy, 0.24 * r, 0.25 * r); c.clip(); c.fill_rect(hx - 0.3 * r, hy - 0.12 * r, 0.6 * r, 0.07 * r, GOLD); c.restore()
+	if blow:
+		# cheek puffed out round the whistle
+		oval(c, hx + 0.16 * r, hy + 0.1 * r, 0.1 * r, 0.085 * r, sh(skin, 0.06), 0.0, {"lw": LW * 0.8})
 	eyes(c, [[hx + 0.14 * r, hy - 0.01 * r]], 0.05 * r, P)
-	brow(c, hx + 0.13 * r, hy - 0.09 * r, 0.2 * r, 1.0 if P.act != 0 else 0.4)
+	brow(c, hx + 0.13 * r, hy - 0.09 * r, 0.2 * r, 1.0 if (P.act != 0 or blow) else 0.4)
 	oval(c, hx + 0.25 * r, hy + 0.04 * r, 0.055 * r, 0.05 * r, sh(skin, -0.1), 0.0, {"spec": false, "lw": LW * 0.7})
 	# big moustache; cheeks puff on the throw
 	form(c, func(): c.begin(); c.move(hx + 0.1 * r, hy + 0.12 * r); c.quad(hx + 0.2 * r, hy + 0.07 * r, hx + 0.3 * r, hy + 0.11 * r); c.quad(hx + 0.27 * r, hy + 0.17 * r, hx + 0.2 * r, hy + 0.14 * r); c.quad(hx + 0.14 * r, hy + 0.17 * r, hx + 0.1 * r, hy + 0.12 * r); c.close(), Color("#6b4630") if lv < 3 else Color("#3a2416"), hx + 0.2 * r, hy + 0.13 * r, 0.1 * r, {"spec": false, "lw": LW * 0.6})
+	if blow:
+		# whistle in the teeth, a shrill blast out front
+		var mx := hx + 0.24 * r
+		var my := hy + 0.16 * r
+		form(c, func(): c.begin(); c.round_rect(mx - 0.02 * r, my - 0.04 * r, 0.19 * r, 0.08 * r, 0.035 * r), wc, mx + 0.07 * r, my, 0.09 * r, {"spec": false, "lw": LW * 0.7})
+		oval(c, mx + 0.13 * r, my + 0.045 * r, 0.06 * r, 0.055 * r, wc, 0.0, {"spec": false, "lw": LW * 0.7})
+		var j := 0.035 * r * float(int(floor(t * 8.0)) % 2)
+		for k in 2:
+			c.begin(); c.arc(mx + 0.18 * r, my - 0.01 * r, (0.1 + k * 0.1) * r + j, -0.85, 0.75); c.stroke(Color(1, 1, 1, 0.95), maxf(1.2, 0.04 * r))
 	c.restore()
 	# throwing arm with the dodgeball
 	var ka := coach_ang(P)
+	var bc := Color("#2a2a30") if lv == 3 else Color("#e0443e")
+	var seam := GOLD if lv == 3 else sh(bc, -0.35)
 	c.save(); c.translate(0.12 * r, -0.48 * r); c.rotate(ka)
 	sleeve(c, r, 0.42 * r, 0.17 * r, suit, skin)
-	line(c, 0.02 * r, stripe, func(): c.move(0.06 * r, 0.0); c.line_to(0.06 * r, 0.3 * r))
-	var hold: bool = P.ap == null or P.ap < 0.5 or P.ap > 0.82
+	c.begin(); c.move(0.015 * r, 0.0); c.line_to(0.015 * r, 0.3 * r); c.stroke(stripe, maxf(1.0, 0.03 * r))
+	var hold: bool = (P.ap == null or P.ap < 0.5 or P.ap > 0.82) and not fly
 	if hold:
-		var bc := Color("#2a2a30") if lv == 3 else Color("#e0443e")
 		form(c, E(c, 0.0, 0.58 * r, 0.19 * r, 0.19 * r), bc, 0.0, 0.58 * r, 0.19 * r)
-		c.begin(); c.arc(0.0, 0.58 * r, 0.13 * r, -0.6, 1.6); c.stroke(GOLD if lv == 3 else sh(bc, -0.35), LW * 0.6)
+		c.begin(); c.arc(0.0, 0.58 * r, 0.13 * r, -0.6, 1.6); c.stroke(seam, LW * 0.6)
 	c.restore()
+	if fly:
+		# the ball up in the air, spinning, eyes on it
+		var q: float = (u - COACH_FLY[0]) / (COACH_FLY[1] - COACH_FLY[0])
+		var bp := coach_hand(-1.3, r).lerp(coach_hand(-1.05, r), q) + Vector2(0, -2.2 * r * q * (1.0 - q))
+		form(c, E(c, bp.x, bp.y, 0.19 * r, 0.19 * r), bc, bp.x, bp.y, 0.19 * r)
+		c.begin(); c.arc(bp.x, bp.y, 0.13 * r, -0.6 - q * 5.0, 1.6 - q * 5.0); c.stroke(seam, LW * 0.6)
 	c.restore()
 
 # ---------------- Папарацци / Paparazzo (stuns) ----------------
@@ -1353,6 +1453,21 @@ static func _clamp(c: Cv, r: float, x: float, y: float, a: float, col: Color, op
 	form(c, func(): c.begin(); c.round_rect(-0.2 * r, -0.05 * r, 0.21 * r, 0.1 * r, 0.04 * r), col, -0.1 * r, 0, 0.1 * r, {"spec": false, "lw": LW * 0.8})
 	c.restore()
 
+## Электрик clamps: x = spread (charging), y = snap (fired). In idle he taps
+## them together for a test spark at u 0.5 and they jump apart.
+static func lineman_k(P: Dictionary) -> Vector2:
+	var act: float = P.act
+	if P.anim == "idle":
+		var u := idle_u(P)
+		var tap := env(u, 0.36, 0.5, 0.5, 0.56)
+		var jump := env(u, 0.5, 0.56, 0.6, 0.72)
+		var rest := 0.12 + 0.05 * sin(u * TAU * 2.0)
+		return Vector2(rest * (1.0 - tap) + jump * 0.4, tap * 0.8)
+	return Vector2(-act if act < 0 else 0.0, act if act > 0 else 0.0)
+
+static func lineman_spark(P: Dictionary) -> float:
+	return env(idle_u(P), 0.47, 0.5, 0.52, 0.6) if P.anim == "idle" else 0.0
+
 static func d_lineman(c: Cv, r: float, P: Dictionary) -> void:
 	var lv: int = P.lv
 	var hat := Color("#f2f4f7") if lv == 3 else (Color("#ff8a1f") if lv == 2 else Color("#ffd23a"))
@@ -1361,9 +1476,12 @@ static func d_lineman(c: Cv, r: float, P: Dictionary) -> void:
 	var glove := Color("#c9a04a")
 	var skin := Color("#d69b73")
 	var t: float = P.t
-	var spread: float = -P.act if P.act < 0 else 0.0
-	var snap: float = P.act if P.act > 0 else 0.0
-	legs(c, r, P, shirt, Color("#3a2418"), 0.16)
+	var kk := lineman_k(P)
+	var spread: float = kk.x
+	var snap: float = kk.y
+	var spk := lineman_spark(P)
+	# heavy boots: short steps, low lift
+	legs(c, r, P, shirt, Color("#3a2418"), 0.16, 0.05, 0.09)
 	torso_push(c, r, P)
 	if lv == 2:
 		form(c, func(): c.begin(); c.round_rect(-0.64 * r, -0.44 * r, 0.34 * r, 0.42 * r, 0.04 * r), Color("#2a2a30"), -0.47 * r, -0.23 * r, 0.26 * r, {"spec": false})
@@ -1410,17 +1528,34 @@ static func d_lineman(c: Cv, r: float, P: Dictionary) -> void:
 		dot(c, hx + 0.26 * r, hy - 0.22 * r, 0.035 * r, Color("#fffbe0"))
 	c.restore()
 	# jumper clamps: spread to charge, snapped together to fire
+	# the clamps bob with each heavy step; the cables sway
+	var sw: float = sin(P.w * TAU) * 0.04 * r if P.w != null else 0.0
 	var nx := 0.44 * r - spread * 0.26 * r + snap * 0.12 * r
-	var ny := -0.3 * r - spread * 0.44 * r - snap * 0.08 * r
+	var ny := -0.3 * r - spread * 0.44 * r - snap * 0.08 * r + sw
 	var fx2 := 0.3 * r + spread * 0.04 * r + snap * 0.28 * r
-	var fy2 := -0.2 * r + spread * 0.2 * r - snap * 0.16 * r
+	var fy2 := -0.2 * r + spread * 0.2 * r - snap * 0.16 * r - sw
 	var anchor := Vector2(-0.4 * r, -0.12 * r) if lv >= 2 else Vector2(-0.28 * r, 0.18 * r)
-	line(c, 0.035 * r, Color("#1d1d22"), func(): c.move(fx2 - 0.1 * r, fy2 + 0.04 * r); c.quad(0.0, 0.42 * r, anchor.x, anchor.y))
+	line(c, 0.035 * r, Color("#1d1d22"), func(): c.move(fx2 - 0.1 * r, fy2 + 0.04 * r); c.quad(-sw * 1.5, 0.42 * r, anchor.x, anchor.y))
 	limb(c, r, -0.12 * r, -0.5 * r, fx2 - 0.12 * r, fy2 + 0.02 * r, 0.14 * r, sh(shirt, -0.2), glove, 0.18)
-	_clamp(c, r, fx2, fy2, -0.25 - snap * 0.3, Color("#2a2a30"), spread)
-	line(c, 0.035 * r, Color("#c8322b"), func(): c.move(nx - 0.1 * r, ny + 0.04 * r); c.quad(0.12 * r, 0.48 * r, anchor.x + 0.04 * r, anchor.y + 0.04 * r))
+	var af := -0.25 - snap * 0.3
+	_clamp(c, r, fx2, fy2, af, Color("#2a2a30"), spread)
+	line(c, 0.035 * r, Color("#c8322b"), func(): c.move(nx - 0.1 * r, ny + 0.04 * r); c.quad(0.12 * r + sw * 1.5, 0.48 * r, anchor.x + 0.04 * r, anchor.y + 0.04 * r))
 	limb(c, r, 0.12 * r, -0.48 * r, nx - 0.12 * r, ny + 0.02 * r, 0.14 * r, shirt, glove, -0.18)
-	_clamp(c, r, nx, ny, 0.2 + snap * 0.35 - spread * 0.4, Color("#e0443e"), spread)
+	var an := 0.2 + snap * 0.35 - spread * 0.4
+	_clamp(c, r, nx, ny, an, Color("#e0443e"), spread)
+	if spk > 0.0:
+		# test spark where the jaws touch; a few sparks fly off as they part
+		var n0 := Vector2(nx, ny) + Vector2(cos(an), sin(an)) * 0.21 * r
+		var f0 := Vector2(fx2, fy2) + Vector2(cos(af), sin(af)) * 0.21 * r
+		var m := (n0 + f0) * 0.5
+		c.glow(m.x, m.y, 0.45 * r * spk, Color(0.6, 0.95, 1.0), 0.9 * spk)
+		if spk > 0.7:
+			zig(c, n0.x, n0.y, f0.x, f0.y, 3, 0.1 * r, Color("#e6fdff"), maxf(1.2, 0.045 * r))
+			star(c, m.x, m.y, 0.17 * r, 4, Color("#fffbe0"), true)
+		for i in 5:
+			var a := -2.2 + i * 0.75
+			var d := (0.14 + 0.24 * (1.0 - spk)) * r
+			dot(c, m.x + cos(a) * d, m.y + sin(a) * d + (1.0 - spk) * 0.12 * r, 0.035 * r, Color("#fff3b0") if i % 2 == 0 else Color("#bff6ff"))
 	c.restore()
 
 # ---------------- Дед-пиротехник / Fireworks Gramps ----------------
@@ -1707,13 +1842,13 @@ static func _note(c: Cv, x: float, y: float, s: float, col: Color, double: bool)
 
 # ---------------- animation system ----------------
 const AMP := {"golem": [0.25, 0.6, 0.7], "owl": [0.5, 1, 1], "frog": [0.15, 0.5, 1.3], "tort": [0.35, 1.4, 1.2], "witch": [0.1, 0.6, 0.6], "bees": [0.6, 1.5, 0.8], "cactus": [0, 0.3, 0.4], "moth": [0.9, 1.3, 1.4],
-	"courier": [0.5, 1.2, 1.0], "biker": [0, 0.4, 0.5], "hacker": [0.2, 0.8, 0.8], "coach": [0.4, 1, 0.9], "paparazzi": [0.3, 0.8, 0.9],
+	"courier": [0.85, 1.2, 1.0], "biker": [0, 0.4, 0.5], "hacker": [0.2, 0.8, 0.8], "coach": [0.65, 1, 0.9], "paparazzi": [0.3, 0.8, 0.9],
 	"lineman": [0.4, 1, 1], "pyro": [0.3, 1.2, 1], "drone": [0, 0.3, 0.3]}
 ## Walk cycle length per character; Frames.WALK_LOOP bakes the same loop.
 const WALK_PER := {"tort": 0.75, "frog": 0.45, "bees": 0.45, "courier": 0.42, "biker": 0.5, "hacker": 0.62, "pyro": 0.72, "drone": 0.4}
 
 static func pose(anim: String, p: float, t: float, id: String) -> Dictionary:
-	var P := {"t": t, "act": 0.0, "w": null, "hurt": 0.0, "blink": fmod(t, 3.4) < 0.12, "ox": 0.0, "oy": 0.0, "sx": 1.0, "sy": 1.0, "rot": 0.0, "alpha": 1.0, "glowA": 0.0, "ap": null, "arm": 0.0, "hy": 0.0, "hr": 0.0, "lean": 0.0, "by": 0.0, "lv": 1}
+	var P := {"t": t, "anim": anim, "act": 0.0, "w": null, "hurt": 0.0, "blink": fmod(t, 3.4) < 0.12, "ox": 0.0, "oy": 0.0, "sx": 1.0, "sy": 1.0, "rot": 0.0, "alpha": 1.0, "glowA": 0.0, "ap": null, "arm": 0.0, "hy": 0.0, "hr": 0.0, "lean": 0.0, "by": 0.0, "lv": 1}
 	# idle: breathing plus a slow weight shift
 	var br := sin(t * 2.4)
 	var sway := sin(t * 1.1 + id.length())
@@ -1819,7 +1954,18 @@ static func pose(anim: String, p: float, t: float, id: String) -> Dictionary:
 					var k := act * act
 					P.rot = -0.18 * k; P.ox = -0.14 * k; P.sx = 1.0; P.sy = 1.0
 		"courier":
-			if W: P.rot = sin(P.w * TAU) * 0.05 + 0.14
+			if W:
+				# sprint: a flight phase between strides, leaning into it
+				var h := absf(sin(P.w * TAU))
+				P.oy = -h * 0.22; P.rot = sin(P.w * TAU) * 0.04 + 0.17
+			elif anim == "idle":
+				# bouncing on the toes, rolling the neck, ready to go
+				var u := fposmod(t, 2.0) / 2.0
+				var h := absf(sin(u * TAU * 2.0))
+				var land := pow(1.0 - h, 4.0)
+				P.oy = -h * 0.07; P.sy = 1.0 + h * 0.04 - land * 0.1; P.sx = 1.0 - h * 0.03 + land * 0.08
+				P.hr = sin(u * TAU) * 0.08
+				P.blink = P.blink or absf(u - 0.8125) < 0.02
 		"biker":
 			if W: P.oy = sin(P.w * TAU * 2.0) * 0.008; P.rot = 0.0; P.sx = 1.0; P.sy = 1.0
 			if anim == "attack": P.rot = 0.0; P.sx = 1.0; P.sy = 1.0; P.oy = 0.0
@@ -1828,6 +1974,18 @@ static func pose(anim: String, p: float, t: float, id: String) -> Dictionary:
 			if anim == "attack":
 				P.sx = 1.0; P.sy = 1.0; P.oy = 0.0
 				P.ox = 0.04 * act if act > 0 else 0.0; P.rot = 0.04 * act if act > 0 else -0.03 * act
+			if W:
+				# hunched shuffle, still typing on the go
+				P.oy *= 0.55; P.rot = sin(P.w * TAU) * 0.03 + 0.09; P.hr += 0.05
+			elif anim == "idle":
+				var u := fposmod(t, 2.0) / 2.0
+				var ent := hacker_enter(u)
+				var imp := hacker_slam(u)
+				# nods to the beat while typing, rears back for Enter, slams it
+				P.hy = absf(sin(u * TAU * 2.0)) * 0.016 * (1.0 - ent)
+				P.hr = sin(u * TAU * 2.0) * 0.03 - ent * 0.12 + imp * 0.08
+				P.rot = -ent * 0.06 + imp * 0.09
+				P.sy -= imp * 0.07; P.sx += imp * 0.04
 		"paparazzi":
 			if anim == "attack":
 				P.sx = 1.0; P.sy = 1.0; P.oy = 0.0
@@ -1837,6 +1995,31 @@ static func pose(anim: String, p: float, t: float, id: String) -> Dictionary:
 					P.rot = -0.1 * k; P.ox = -0.08 * k
 		"coach":
 			if anim == "attack": P.ox *= 0.5
+			if W:
+				# brisk march: springy bounce, chest out
+				var h := absf(sin(P.w * TAU))
+				P.oy = -h * 0.2; P.rot = sin(P.w * TAU) * 0.08 + 0.03
+			elif anim == "idle":
+				var u := fposmod(t, 2.0) / 2.0
+				# knees dip for the toss and the catch, up on the toes for the whistle
+				var dip := env(u, 0.0, 0.05, 0.07, 0.13) + env(u, 0.43, 0.47, 0.5, 0.58) * 0.8
+				var wh := env(u, 0.6, 0.66, 0.82, 0.9)
+				P.sy -= dip * 0.08; P.sx += dip * 0.05; P.oy -= wh * 0.03
+				var q := clampf((u - COACH_FLY[0]) / (COACH_FLY[1] - COACH_FLY[0]), 0.0, 1.0)
+				P.hr += -sin(q * PI) * 0.2 - wh * 0.05
+				P.blink = P.blink or absf(u - 0.5625) < 0.02
+		"lineman":
+			if W:
+				# heavy tread: low bounce, the weight lands hard
+				var h := absf(sin(P.w * TAU))
+				var land := pow(1.0 - h, 4.0)
+				P.oy = -h * 0.07; P.sy = 1.0 + h * 0.03 - land * 0.15; P.sx = 1.0 - h * 0.02 + land * 0.12; P.rot = sin(P.w * TAU) * 0.035 + 0.07
+			elif anim == "idle":
+				var u := fposmod(t, 2.0) / 2.0
+				var spk := env(u, 0.47, 0.5, 0.52, 0.6)
+				# flinches at his own test spark
+				P.hr -= spk * 0.12; P.oy -= spk * 0.03; P.rot -= spk * 0.05
+				P.blink = P.blink or absf(u - 0.5) < 0.02
 		"pyro":
 			if W: P.oy *= 0.5; P.rot = sin(P.w * TAU) * 0.03 + 0.03
 			if anim == "attack": P.ox *= 0.4; P.rot *= 0.6
