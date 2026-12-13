@@ -247,6 +247,7 @@ func _stats_text(id: String, k: int) -> String:
 		return " · ".join(parts)
 	if d.has("heal") and int(d.get("dmg", 0)) == 0:
 		parts.append(L("Лечение %d", "Heal %d") % roundi(d.heal * m))
+		if d.has("zap"): parts.append(L("Удар кристаллом %d", "Crystal zap %d") % roundi(d.zap * m))
 	else:
 		parts.append(L("Урон %d", "Damage %d") % roundi(d.dmg * m))
 	parts.append(L("Удар раз в %.1f с", "Every %.1f s") % d.rate)

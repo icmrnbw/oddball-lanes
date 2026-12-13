@@ -14,20 +14,20 @@ const C_CREAM := Color("#fff6e3")
 
 const U := {
 	"golem": {"hp": 280, "dmg": 14, "rate": 1.1, "range": 20, "spd": 26, "size": 1.3, "perk": "scald"},
-	"frog": {"hp": 130, "dmg": 19, "rate": 0.55, "range": 18, "spd": 62, "size": 1.0, "perk": "steal"},
-	"owl": {"hp": 80, "dmg": 32, "rate": 1.6, "range": 210, "spd": 24, "size": 1.0, "perk": "pierce"},
-	"tort": {"hp": 150, "dmg": 18, "rate": 2.0, "range": 150, "splash": 38, "spd": 14, "size": 1.2, "perk": "wide"},
-	"witch": {"hp": 95, "heal": 26, "rate": 1.25, "range": 115, "spd": 26, "size": 1.0, "perk": "heal2"},
-	"bees": {"hp": 150, "dmg": 21, "rate": 0.7, "range": 14, "spd": 78, "size": 0.72, "perk": "five"},
-	"cactus": {"hp": 230, "dmg": 30, "rate": 1.0, "range": 32, "spd": 0, "size": 1.15, "perk": "scald"},
+	"frog": {"hp": 115, "dmg": 19, "rate": 0.55, "range": 18, "spd": 62, "size": 1.0, "perk": "steal"},
+	"owl": {"hp": 70, "dmg": 26, "rate": 1.6, "range": 160, "spd": 24, "size": 1.0, "perk": "pierce"},
+	"tort": {"hp": 150, "dmg": 20, "rate": 2.0, "range": 150, "splash": 38, "spd": 14, "size": 1.2, "perk": "wide"},
+	"witch": {"hp": 120, "heal": 40, "zap": 12, "rate": 1.25, "range": 115, "spd": 26, "size": 1.0, "perk": "heal2"},
+	"bees": {"hp": 150, "dmg": 23, "rate": 0.7, "range": 14, "spd": 78, "size": 0.72, "perk": "five"},
+	"cactus": {"hp": 300, "dmg": 30, "rate": 1.0, "range": 32, "spd": 10, "size": 1.15, "perk": "scald"},
 	"moth": {"hp": 100, "dmg": 10, "rate": 1.0, "range": 100, "spd": 34, "size": 1.0, "perk": "curse2"},
-	"courier": {"hp": 110, "dmg": 17, "rate": 0.6, "range": 18, "spd": 70, "size": 0.95, "perk": "leap"},
-	"biker": {"hp": 210, "dmg": 24, "rate": 1.4, "range": 22, "spd": 34, "size": 1.25, "perk": "charge"},
+	"courier": {"hp": 125, "dmg": 17, "rate": 0.6, "range": 18, "spd": 70, "size": 0.95, "perk": "leap"},
+	"biker": {"hp": 210, "dmg": 21, "rate": 1.4, "range": 22, "spd": 34, "size": 1.25, "perk": "charge"},
 	"hacker": {"hp": 85, "dmg": 0, "rate": 4.0, "range": 140, "spd": 22, "size": 1.0, "perk": "drones"},
-	"coach": {"hp": 150, "dmg": 13, "rate": 1.3, "range": 130, "spd": 26, "size": 1.1, "perk": "haste"},
+	"coach": {"hp": 150, "dmg": 11, "rate": 1.3, "range": 130, "spd": 26, "size": 1.1, "perk": "haste"},
 	"paparazzi": {"hp": 90, "dmg": 13, "rate": 1.5, "range": 175, "spd": 26, "size": 1.0, "perk": "stun"},
-	"lineman": {"hp": 120, "dmg": 15, "rate": 1.3, "range": 120, "spd": 26, "size": 1.05, "perk": "chain"},
-	"pyro": {"hp": 120, "dmg": 14, "rate": 1.6, "range": 105, "splash": 30, "spd": 22, "size": 1.05, "perk": "boom"},
+	"lineman": {"hp": 120, "dmg": 14, "rate": 1.3, "range": 120, "spd": 26, "size": 1.05, "perk": "chain"},
+	"pyro": {"hp": 120, "dmg": 17, "rate": 1.6, "range": 105, "splash": 30, "spd": 22, "size": 1.05, "perk": "boom"},
 	# summoned by the hacker, never a card
 	"drone": {"hp": 36, "dmg": 7, "rate": 0.8, "range": 70, "spd": 64, "size": 0.55, "perk": ""},
 }
@@ -36,14 +36,14 @@ const TXT := {
 	"frog": ["Мечник на роликах. На 3 ур. лечится ударами.", "Skating swordsman. Lv3 heals as it hits."],
 	"owl": ["Снайпер заднего ряда. На 3 ур. пробивает двоих.", "Back-row sniper. Lv3 pierces two."],
 	"tort": ["Звуковой удар по площади. На 3 ур. громче и шире.", "Sound blast hits an area. Lv3 louder, wider."],
-	"witch": ["Лечит самого слабого. Повторы слабеют.", "Heals the weakest. Repeats fade."],
+	"witch": ["Лечит самого слабого. Когда лечить некого, бьёт кристаллом.", "Heals the weakest. Zaps a foe when no one needs healing."],
 	"bees": ["Трое зомби. На 3 ур. их пятеро.", "Three zombies. Lv3 is five."],
-	"cactus": ["Не двигается. Бьёт всех, кто подошёл.", "Never moves. Punches what comes close."],
+	"cactus": ["Медленно ползёт вперёд. Бьёт всех, кто подошёл.", "Crawls forward slowly. Punches what comes close."],
 	"moth": ["Слизь замедляет атаки. На 3 ур. бьёт двоих.", "Goo slows attacks. Lv3 hits two."],
 	"courier": ["Прыгает к дальнему врагу. На 3 ур. прыгает снова.", "Leaps at the farthest foe. Lv3 leaps again."],
 	"biker": ["Разгон: первый удар ×2 и отбрасывает.", "Charges: first hit ×2 and knocks back."],
 	"hacker": ["Сам не бьёт, запускает дронов.", "Doesn't fight, launches drones."],
-	"coach": ["Мячи и свисток: линия бьёт на 25% чаще.", "Dodgeballs; whistle: lane attacks 25% faster."],
+	"coach": ["Мячи и свисток: линия бьёт на 20% чаще.", "Dodgeballs; whistle: lane attacks 20% faster."],
 	"paparazzi": ["Вспышка оглушает. На 3 ур. — всех рядом.", "Flash stuns. Lv3 stuns everyone nearby."],
 	"lineman": ["Молния бьёт ещё одного. На 3 ур. — двоих.", "Lightning jumps to one more. Lv3: two."],
 	"pyro": ["Петарды по площади. Взрывается при гибели.", "Firecrackers hit an area. Explodes when downed."],
@@ -583,12 +583,12 @@ func _make_unit(id: String, lv: int, side: String, li: int, x: float, y: float, 
 	var rate: float = d.rate / (1.0 + buf.ha)
 	G.uid += 1
 	var unit := {"uid": G.uid, "id": id, "lv": lv, "side": side, "li": li, "x": x, "y": y,
-		"hp": hp, "max": hp, "dmg": d.get("dmg", 0) * m / n, "heal": d.get("heal", 0) * m, "cd": rnd(0.2, 0.7), "rate": rate,
+		"hp": hp, "max": hp, "dmg": d.get("dmg", 0) * m / n, "heal": d.get("heal", 0) * m, "zap": d.get("zap", 0) * m, "cd": rnd(0.2, 0.7), "rate": rate,
 		"range": d.range * S, "spd": d.spd * S, "r": 18.0 * S * d.size * (1.0 + 0.12 * (lv - 1)), "flash": 0.0, "curse": 0.0,
 		"alive": true, "ph": randf() * 6.0, "aD": minf(0.9, rate * 0.85), "moving": false, "ready": 0.0, "hitT": -99.0, "lastAtk": -99.0, "dustT": 0.0,
 		"stun": 0.0, "immT": 0.0, "leapT": -1.0, "leaps": 1 if id == "courier" else 0, "hop": 0.0, "bonus": 1.0, "boost": 1.0,
 		"charged": false, "charging": false, "owner": -1, "fly": id == "drone", "summon": id == "drone",
-		"boom": 40.0 * m if id == "pyro" else 0.0, "haste": 0.0, "whistleT": rnd(0.2, 0.5)}
+		"boom": 60.0 * m if id == "pyro" else 0.0, "haste": 0.0, "whistleT": rnd(0.2, 0.5)}
 	if id == "hacker": unit.cd = 0.6
 	var v := CritterView.new()
 	v.id = id; v.lv = lv; v.side = side; v.r = unit.r; v.auto_time = false
@@ -616,7 +616,7 @@ func step(dt: float) -> void:
 	for u in us:
 		if u.alive and u.id == "coach" and u.stun <= 0:
 			var key := "%d%s" % [u.li, u.side]
-			haste[key] = maxf(haste.get(key, 0.0), 0.4 if u.lv == 3 else 0.25)
+			haste[key] = maxf(haste.get(key, 0.0), 0.35 if u.lv == 3 else 0.2)
 	for u in us:
 		if not u.alive: continue
 		u.moving = false
@@ -652,7 +652,7 @@ func step(dt: float) -> void:
 				for t in in_r.slice(0, 2 if u.lv == 3 else 1):
 					var key := str(t.uid)
 					var c: int = G.heal_count.get(key, 0)
-					var h: float = u.heal * pow(0.65, c)
+					var h: float = u.heal * pow(0.9, c)
 					G.heal_count[key] = c + 1
 					var h0: float = t.hp
 					t.hp = minf(t.max, t.hp + h)
@@ -660,6 +660,12 @@ func step(dt: float) -> void:
 					G.fx.append({"k": "heal", "x1": u.x, "y1": u.y, "x2": t.x, "y2": t.y, "t": 0.45, "m": 0.45})
 					Sfx.play("heal")
 					text_fx(t.x, t.y - t.r, "+%d" % round(h), Color("#9dff8a"))
+			elif u.cd <= 0 and in_r.is_empty() and _dist(nf, u) <= u.range + nf.r:
+				# nobody to heal: a crystal shard at the nearest foe
+				u.cd = u.rate; u.lastAtk = G.t
+				hit(u, nf, u.zap)
+				G.fx.append({"k": "heal", "x1": u.x, "y1": u.y, "x2": nf.x, "y2": nf.y, "t": 0.22, "m": 0.22, "side": u.side})
+				Sfx.play("shot")
 			continue
 		if u.id == "courier" and u.leaps > 0 and G.t > 0.35 and _start_leap(u, foes):
 			continue

@@ -63,7 +63,7 @@ const QUEST_POOL := [
 	{"id": "u_frog", "cat": "unit", "unit": "frog", "ev": "kill:frog", "goal": 6, "coins": 80, "ru": "Ронин-2000: победи 6 бойцов", "en": "Ronin-2000: defeat 6 fighters"},
 	{"id": "u_owl", "cat": "unit", "unit": "owl", "ev": "kill:owl", "goal": 8, "coins": 80, "ru": "Стрелок пустоши: победи 8 бойцов", "en": "Wasteland Gunner: defeat 8 fighters"},
 	{"id": "u_tort", "cat": "unit", "unit": "tort", "ev": "splash", "goal": 35, "coins": 80, "ru": "Панк с усилителем: задень звуком 35 врагов", "en": "Amp Punk: hit 35 foes with sound"},
-	{"id": "u_witch", "cat": "unit", "unit": "witch", "ev": "heal", "goal": 800, "coins": 80, "ru": "Кристальная гуру: вылечи 800 здоровья", "en": "Crystal Guru: heal 800 health"},
+	{"id": "u_witch", "cat": "unit", "unit": "witch", "ev": "heal", "goal": 2000, "coins": 80, "ru": "Кристальная гуру: вылечи 2000 здоровья", "en": "Crystal Guru: heal 2000 health"},
 	{"id": "u_bees", "cat": "unit", "unit": "bees", "ev": "kill:bees", "goal": 5, "coins": 80, "ru": "Зомби-хулиганы: победи 5 бойцов", "en": "Zombie Bullies: defeat 5 fighters"},
 	{"id": "u_cactus", "cat": "unit", "unit": "cactus", "ev": "kill:cactus", "goal": 3, "coins": 80, "ru": "Робот-автомат: победи 3 бойцов", "en": "Vending Bot: defeat 3 fighters"},
 	{"id": "u_moth", "cat": "unit", "unit": "moth", "ev": "curse", "goal": 12, "coins": 80, "ru": "Безумный учёный: прокляни 12 врагов", "en": "Mad Scientist: curse 12 foes"},
