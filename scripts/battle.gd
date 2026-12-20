@@ -17,7 +17,7 @@ const U := {
 	"frog": {"hp": 115, "dmg": 19, "rate": 0.55, "range": 18, "spd": 62, "size": 1.0, "perk": "steal"},
 	"owl": {"hp": 70, "dmg": 26, "rate": 1.6, "range": 160, "spd": 24, "size": 1.0, "perk": "pierce"},
 	"tort": {"hp": 150, "dmg": 20, "rate": 2.0, "range": 150, "splash": 38, "spd": 14, "size": 1.2, "perk": "wide"},
-	"witch": {"hp": 120, "heal": 40, "zap": 12, "rate": 1.25, "range": 115, "spd": 26, "size": 1.0, "perk": "heal2"},
+	"witch": {"hp": 130, "heal": 40, "zap": 15, "rate": 1.25, "range": 115, "spd": 26, "size": 1.0, "perk": "heal2"},
 	"bees": {"hp": 150, "dmg": 23, "rate": 0.7, "range": 14, "spd": 78, "size": 0.72, "perk": "five"},
 	"cactus": {"hp": 300, "dmg": 30, "rate": 1.0, "range": 32, "spd": 10, "size": 1.15, "perk": "scald"},
 	"moth": {"hp": 100, "dmg": 10, "rate": 1.0, "range": 100, "spd": 34, "size": 1.0, "perk": "curse2"},
@@ -27,7 +27,7 @@ const U := {
 	"coach": {"hp": 150, "dmg": 11, "rate": 1.3, "range": 130, "spd": 26, "size": 1.1, "perk": "haste"},
 	"paparazzi": {"hp": 90, "dmg": 13, "rate": 1.5, "range": 175, "spd": 26, "size": 1.0, "perk": "stun"},
 	"lineman": {"hp": 120, "dmg": 14, "rate": 1.3, "range": 120, "spd": 26, "size": 1.05, "perk": "chain"},
-	"pyro": {"hp": 120, "dmg": 17, "rate": 1.6, "range": 105, "splash": 30, "spd": 22, "size": 1.05, "perk": "boom"},
+	"pyro": {"hp": 130, "dmg": 18, "rate": 1.6, "range": 105, "splash": 30, "spd": 22, "size": 1.05, "perk": "boom"},
 	# summoned by the hacker, never a card
 	"drone": {"hp": 36, "dmg": 7, "rate": 0.8, "range": 70, "spd": 64, "size": 0.55, "perk": ""},
 }
@@ -54,8 +54,8 @@ const NAME_EN := {"golem": "Riot Cop", "frog": "Ronin-2000", "owl": "Wasteland G
 const ROLE_EN := {"golem": "Shield tank", "frog": "Fast fighter", "owl": "Sniper", "tort": "Area artillery", "witch": "Healer", "bees": "Swarm", "cactus": "Lane anchor", "moth": "Curses",
 	"courier": "Backline diver", "biker": "Battering ram", "hacker": "Drone summoner", "coach": "Support", "paparazzi": "Stunner", "lineman": "Chain lightning", "pyro": "Demolition", "drone": "Summon"}
 const T := {
-	"clover": {"own": true, "ru": "Клевер", "en": "Lucky Clover", "tru": "Щит линии: +30% здоровья.", "ten": "Shield your lane: +30% HP."},
-	"sauce": {"own": true, "ru": "Острый соус", "en": "Hot Sauce", "tru": "Твоя линия бьёт на 35% быстрее.", "ten": "Your lane attacks 35% faster."},
+	"clover": {"own": true, "ru": "Клевер", "en": "Lucky Clover", "tru": "Щит линии: +45% здоровья.", "ten": "Shield your lane: +45% HP."},
+	"sauce": {"own": true, "ru": "Острый соус", "en": "Hot Sauce", "tru": "Твоя линия бьёт на 50% быстрее.", "ten": "Your lane attacks 50% faster."},
 	"jar": {"own": false, "ru": "Банка молний", "en": "Thunder Jar", "tru": "Лучший враг в линии теряет уровень; 1 ур. — исчезает.", "ten": "Rival's best in a lane drops a level; Lv1 vanishes."},
 }
 const LV := [0.0, 1.0, 2.2, 5.0]
@@ -64,6 +64,10 @@ const ROW := {"bees": 0, "frog": 0, "golem": 0, "cactus": 0, "courier": 0, "bike
 const KEEP := {"owl": 150, "tort": 115, "moth": 85, "witch": 70, "paparazzi": 130, "lineman": 90, "coach": 100, "hacker": 140, "pyro": 75, "drone": 45}
 ## Fighters per match: with 15 unlocked, a random 8 keep fusing as frequent as before.
 const ROSTER_SIZE := 8
+## Sudden rush: from RUSH_T seconds into a fight damage grows by RUSH_RATE
+## per second (x3 at the 30 s timeout), so stalled lanes end before the timer.
+const RUSH_T := 20.0
+const RUSH_RATE := 0.2
 const LEAP_T := 0.55
 
 static func unit_name(id: String) -> String:
@@ -363,8 +367,8 @@ func place(side: String, card: Dictionary, li: int) -> void:
 		var t: String = card.id
 		if side == "p": G.stats.tricks += 1
 		_q("trick:" + t, 1, side)
-		if t == "clover": lane.buf[side].sh += 0.3
-		elif t == "sauce": lane.buf[side].ha += 0.35
+		if t == "clover": lane.buf[side].sh += 0.45
+		elif t == "sauce": lane.buf[side].ha += 0.5
 		else:
 			var o := "b" if side == "p" else "p"
 			var arr: Array = lane[o]
@@ -545,6 +549,7 @@ func slots(li: int, side: String, arr: Array) -> Array:
 func start_battle() -> void:
 	G.phase = "battle"
 	G.t = 0.0
+	G.rushed = false
 	G.heal_count = {}
 	G.ended = false
 	G.spawn = []
@@ -610,6 +615,11 @@ func _dist(a: Dictionary, b: Dictionary) -> float:
 
 func step(dt: float) -> void:
 	G.t += dt
+	if G.t >= RUSH_T and not G.rushed and not G.ended:
+		G.rushed = true
+		_set_prompt(L("Ускорение! Урон растёт", "Rush! Damage is rising"), true)
+		G.shake = maxf(G.shake, 0.2); G.shakeA = maxf(G.shakeA, 4.0)
+		Sfx.play("whistle")
 	var us: Array = G.units
 	# whistle aura: the best coach in a lane speeds up his side of it
 	var haste := {}
@@ -927,6 +937,7 @@ func _hit_sound(src: Dictionary, dmg: float, heavy: bool) -> String:
 
 func hit(src: Dictionary, t: Dictionary, dmg: float) -> void:
 	if not t.alive: return
+	dmg *= rush()
 	if t.id == "golem": _q("tank:golem", minf(dmg, t.hp), t.side)
 	t.hp -= dmg
 	t.flash = 0.12
@@ -950,6 +961,10 @@ func hit(src: Dictionary, t: Dictionary, dmg: float) -> void:
 		if src.side != t.side and not t.summon: _q("kill:" + src.id, 1, src.side)
 		# a Lv3 courier leaps again after each takedown
 		if src.id == "courier" and src.lv == 3 and src.alive: src.leaps = 1
+
+## Damage multiplier of the sudden rush (1 before RUSH_T).
+func rush() -> float:
+	return 1.0 + RUSH_RATE * maxf(0.0, G.t - RUSH_T)
 
 func kill(u: Dictionary) -> void:
 	if not u.alive: return
