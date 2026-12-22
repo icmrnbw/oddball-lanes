@@ -29,16 +29,38 @@ static func make_name() -> String:
 static func make_opponent() -> Dictionary:
 	var tr := int(Save.d.trophies)
 	var ot := maxi(0, tr + randi_range(-60, 60))
+	var games := int(Save.d.stats.games)
 	var my_avg := 0.0
 	var ids := Save.unlocked()
 	for id in ids: my_avg += Save.unit_level(id)
 	my_avg /= maxf(1.0, ids.size())
 	var levels := {}
+	var avg := bot_level(ot, my_avg)
 	for id in Critters.IDS:
-		levels[id] = clampi(int(round(my_avg + randf_range(-0.8, 0.8))), 1, Save.MAX_LEVEL)
-	# skill grows with trophies, with some spread
-	var skill := clampf(0.2 + ot / 2500.0 + randf_range(-0.15, 0.15), 0.05, 0.95)
+		levels[id] = clampi(int(round(avg + randf_range(-0.8, 0.8))), 1, Save.MAX_LEVEL)
+	# skill grows with trophies all the way to the last arenas, with some spread
+	var skill := clampf(0.15 + 0.8 * (1.0 - exp(-ot / 2200.0)) + randf_range(-0.12, 0.12), 0.05, 0.95)
+	if games < 3:
+		# the first matches are for learning the rules
+		skill = 0.0
+		for id in levels: levels[id] = 1
 	return {"name": make_name(), "trophies": ot, "avatar": Critters.IDS[randi() % Critters.IDS.size()], "frame": randi() % 6, "levels": levels, "skill": skill}
+
+## Usual fighter level at a trophy count (from an economy simulation). Opponents
+## follow it instead of copying the player, so upgrades give a real edge; the
+## clamp keeps that edge, and any lag behind the curve, within reason.
+const LEVEL_CURVE := [[0, 1.0], [50, 1.7], [100, 2.3], [300, 3.3], [600, 4.3], [1000, 4.9], [1500, 5.5], [2200, 6.0],
+	[3000, 6.5], [3800, 7.0], [4700, 7.3], [5700, 7.7], [6800, 8.1], [8000, 8.8], [10000, 9.5]]
+
+static func bot_level(trophies: int, my_avg: float) -> float:
+	var lv: float = LEVEL_CURVE[-1][1]
+	for i in range(1, LEVEL_CURVE.size()):
+		var a: Array = LEVEL_CURVE[i - 1]
+		var b: Array = LEVEL_CURVE[i]
+		if trophies < b[0]:
+			lv = lerpf(a[1], b[1], float(trophies - a[0]) / float(b[0] - a[0]))
+			break
+	return clampf(lv, my_avg - 1.5, my_avg + 0.5)
 
 func build() -> void:
 	opp = make_opponent()

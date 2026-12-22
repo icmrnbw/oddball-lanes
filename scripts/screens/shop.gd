@@ -1,9 +1,9 @@
 class_name ShopScreen
 extends Screen
-## Daily card offers for coins, gem → coin packs, and placeholder real-money packs.
+## Daily card offers for coins, and gem packs of coins and random cards.
 
 const GEM_PACKS := [{"gems": 20, "coins": 150}, {"gems": 60, "coins": 500}, {"gems": 150, "coins": 1400}]
-const IAP := [{"gems": 80, "price": "99 ₽"}, {"gems": 500, "price": "449 ₽"}, {"gems": 1200, "price": "899 ₽"}]
+const CARD_PACKS := [{"gems": 30, "cards": 12}, {"gems": 80, "cards": 36}, {"gems": 180, "cards": 90}]
 
 func build() -> void:
 	var c := scroll_column(L("Магазин", "Shop"))
@@ -26,7 +26,7 @@ func build() -> void:
 		var ic := UI.Icon.new(); ic.kind = "coin"; ic.custom_minimum_size = Vector2(0, 80)
 		v.add_child(ic)
 		v.add_child(UI.label("%d" % pk.coins, 32, UI.INK, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
-		var b := UI.button("%d 💎" % pk.gems if false else L("%d крист.", "%d gems") % pk.gems, UI.GEM, 22, 64)
+		var b := UI.button(L("%d крист.", "%d gems") % pk.gems, UI.GEM, 22, 64)
 		b.disabled = int(Save.d.gems) < pk.gems
 		var pack: Dictionary = pk
 		b.pressed.connect(func():
@@ -34,29 +34,37 @@ func build() -> void:
 				Save.add(pack.coins, -pack.gems)
 				Save.save_game()
 				Sfx.play("coin")
-				main.go("shop"))
+				_rebuild())
 		v.add_child(b)
 		p.add_child(v)
 		g2.add_child(p)
-	c.add_child(_section(L("Кристаллы", "Gems")))
+	c.add_child(_section(L("Наборы карт", "Card packs")))
 	var g3 := GridContainer.new()
 	g3.columns = 3
 	g3.add_theme_constant_override("h_separation", 12)
 	c.add_child(g3)
-	for pk in IAP:
+	for pk in CARD_PACKS:
 		var p := UI.panel(Color("#e8f8ff"))
 		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var v := UI.vbox(8)
-		var ic := UI.Icon.new(); ic.kind = "gem"; ic.custom_minimum_size = Vector2(0, 80)
+		var ic := UI.Icon.new(); ic.kind = "card"; ic.custom_minimum_size = Vector2(0, 80)
 		v.add_child(ic)
-		v.add_child(UI.label("%d" % pk.gems, 32, UI.INK, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
-		var b := UI.button(pk.price, Color("#d9cfc4"), 22, 64)
-		b.disabled = true
-		b.tooltip_text = L("Покупки появятся с релизом в Google Play", "Purchases arrive with the Google Play release")
+		v.add_child(UI.label("%d %s" % [pk.cards, count_word(int(pk.cards), "карта", "карты", "карт", "card")], 28, UI.INK, UI.title_font(), HORIZONTAL_ALIGNMENT_CENTER))
+		var b := UI.button(L("%d крист.", "%d gems") % pk.gems, UI.GEM, 22, 64)
+		b.disabled = int(Save.d.gems) < pk.gems
+		var pack: Dictionary = pk
+		b.pressed.connect(func():
+			if int(Save.d.gems) >= pack.gems:
+				Save.add(0, -pack.gems)
+				var got := Save.give_cards(pack.cards)
+				Save.save_game()
+				Sfx.play("chest")
+				main.toast(reward_text({"cards": got}), UI.GOLD)
+				_rebuild())
 		v.add_child(b)
 		p.add_child(v)
 		g3.add_child(p)
-	var note := UI.label(L("Реальные покупки подключим через Google Play Billing перед релизом.", "Real purchases will use Google Play Billing before release."), 18, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+	var note := UI.label(L("Карты достаются случайным открытым бойцам. Кристаллы дают за испытания, недельный сундук и путь лиги.", "Cards go to random unlocked fighters. Earn gems from challenges, the weekly chest and the league road."), 18, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.add_child(note)
 
@@ -89,7 +97,7 @@ func _offer(i: int) -> Control:
 			Save.d.units[o.id].cards = int(Save.d.units[o.id].cards) + o.cards
 			Save.save_game()
 			Sfx.play("coin")
-			main.go("shop"))
+			_rebuild())
 	v.add_child(b)
 	p.add_child(v)
 	return p

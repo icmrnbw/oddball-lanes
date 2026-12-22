@@ -14,9 +14,6 @@ const ICONS := {"play3": "swords", "win2": "trophy", "lanes6": "swords", "rounds
 	"fuse3": "up", "sweep": "trophy", "flawless": "heart", "comeback": "heart", "streak2": "trophy",
 	"full4": "swords", "lv3pair": "up", "solo": "swords"}
 
-## Scroll offset to come back to after a claim or a swap rebuilds the screen.
-static var keep_scroll := 0
-
 func build() -> void:
 	var c := scroll_column(L("Задания", "Quests"))
 	var hint := UI.label(L("Каждый день: обычное задание, задание на бойца и испытание. Боец из задания всегда есть среди карт матча и выпадает чаще.",
@@ -26,10 +23,6 @@ func build() -> void:
 	for i in Save.d.quests.size():
 		c.add_child(_quest(i))
 	c.add_child(_week())
-	if keep_scroll > 0:
-		var y := keep_scroll
-		keep_scroll = 0
-		_restore_scroll.call_deferred(y)
 
 func _quest(i: int) -> Control:
 	var q: Dictionary = Save.d.quests[i]
@@ -214,19 +207,3 @@ func _chest(k: int) -> Control:
 	v.add_child(b)
 	p.add_child(v)
 	return p
-
-# ---------------- rebuild keeping the scroll ----------------
-func _rebuild() -> void:
-	var sc := _scroller()
-	keep_scroll = sc.scroll_vertical if sc else 0
-	main.go("quests")
-
-func _restore_scroll(y: int) -> void:
-	await get_tree().process_frame
-	var sc := _scroller()
-	if sc: sc.scroll_vertical = y
-
-func _scroller() -> ScrollContainer:
-	for ch in get_children():
-		if ch is ScrollContainer: return ch
-	return null

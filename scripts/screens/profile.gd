@@ -55,7 +55,7 @@ func build() -> void:
 		b.pressed.connect(func():
 			Save.d.avatar = pick
 			Save.save_game()
-			main.go("profile"))
+			_rebuild())
 		g.add_child(b)
 	c.add_child(g)
 	var fr := UI.hbox(10)
@@ -68,7 +68,7 @@ func build() -> void:
 		b.pressed.connect(func():
 			Save.d.frame = k
 			Save.save_game()
-			main.go("profile"))
+			_rebuild())
 		fr.add_child(b)
 	c.add_child(fr)
 	# stats
@@ -85,7 +85,9 @@ func build() -> void:
 		[L("Побеждено бойцов", "Fighters defeated"), s.kills], [L("Выиграно линий", "Lanes won"), s.lanes], [L("Слияний", "Fuses"), s.fuses],
 	]
 	for r in rows:
-		sg.add_child(UI.label(str(r[0]), 22, UI.MUTE, UI.bold_font()))
+		var rl := UI.label(str(r[0]), 22, UI.MUTE, UI.bold_font())
+		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sg.add_child(rl)
 		var val = r[1]
 		sg.add_child(UI.label(str(int(val)) if (val is float or val is int) else str(val), 24, UI.INK, UI.title_font()))
 	sp.add_child(sg)

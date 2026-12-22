@@ -34,13 +34,13 @@ const U := {
 const TXT := {
 	"golem": ["Танк со щитом. На 3 ур. бьёт током атакующих.", "Shield tank. Lv3 shocks attackers."],
 	"frog": ["Мечник на роликах. На 3 ур. лечится ударами.", "Skating swordsman. Lv3 heals as it hits."],
-	"owl": ["Снайпер заднего ряда. На 3 ур. пробивает двоих.", "Back-row sniper. Lv3 pierces two."],
-	"tort": ["Звуковой удар по площади. На 3 ур. громче и шире.", "Sound blast hits an area. Lv3 louder, wider."],
-	"witch": ["Лечит самого слабого. Когда лечить некого, бьёт кристаллом.", "Heals the weakest. Zaps a foe when no one needs healing."],
+	"owl": ["Снайпер. На 3 ур. пробивает двоих.", "Back-row sniper. Lv3 pierces two."],
+	"tort": ["Бьёт звуком по площади. На 3 ур. шире.", "Sound blast hits an area. Lv3 louder, wider."],
+	"witch": ["Лечит самого слабого. Если все целы, бьёт.", "Heals the weakest. Zaps if all are healthy."],
 	"bees": ["Трое зомби. На 3 ур. их пятеро.", "Three zombies. Lv3 is five."],
-	"cactus": ["Медленно ползёт вперёд. Бьёт всех, кто подошёл.", "Crawls forward slowly. Punches what comes close."],
+	"cactus": ["Медленно ползёт. Бьёт тех, кто рядом.", "Crawls forward slowly. Punches what comes close."],
 	"moth": ["Слизь замедляет атаки. На 3 ур. бьёт двоих.", "Goo slows attacks. Lv3 hits two."],
-	"courier": ["Прыгает к дальнему врагу. На 3 ур. прыгает снова.", "Leaps at the farthest foe. Lv3 leaps again."],
+	"courier": ["Прыгает в тыл. На 3 ур. прыгает снова.", "Leaps at the farthest foe. Lv3 leaps again."],
 	"biker": ["Разгон: первый удар ×2 и отбрасывает.", "Charges: first hit ×2 and knocks back."],
 	"hacker": ["Сам не бьёт, запускает дронов.", "Doesn't fight, launches drones."],
 	"coach": ["Мячи и свисток: линия бьёт на 20% чаще.", "Dodgeballs; whistle: lane attacks 20% faster."],
@@ -56,7 +56,7 @@ const ROLE_EN := {"golem": "Shield tank", "frog": "Fast fighter", "owl": "Sniper
 const T := {
 	"clover": {"own": true, "ru": "Клевер", "en": "Lucky Clover", "tru": "Щит линии: +45% здоровья.", "ten": "Shield your lane: +45% HP."},
 	"sauce": {"own": true, "ru": "Острый соус", "en": "Hot Sauce", "tru": "Твоя линия бьёт на 50% быстрее.", "ten": "Your lane attacks 50% faster."},
-	"jar": {"own": false, "ru": "Банка молний", "en": "Thunder Jar", "tru": "Лучший враг в линии теряет уровень; 1 ур. — исчезает.", "ten": "Rival's best in a lane drops a level; Lv1 vanishes."},
+	"jar": {"own": false, "ru": "Банка молний", "en": "Thunder Jar", "tru": "Сильнейший враг на линии теряет уровень.", "ten": "Rival's best in a lane drops a level; Lv1 vanishes."},
 }
 const LV := [0.0, 1.0, 2.2, 5.0]
 const ROW := {"bees": 0, "frog": 0, "golem": 0, "cactus": 0, "courier": 0, "biker": 0, "owl": 1, "coach": 1, "lineman": 1, "pyro": 1, "drone": 1,
@@ -103,16 +103,26 @@ var over_fx: FxLayer
 var board_bg: BoardBg
 var floor_node: ArenaFloor
 var arena := 0
-var banner: Label
+var banner: VBoxContainer
+var banner_title: Label
+var banner_sub: Label
 var prompt_lbl: Label
 var speed_btn: Button
 var pool_grid: GridContainer
+var lane_panel: LanePanel
+var card_h := 150.0
 var hud_round: Label
 var hud_phase: Label
 var hearts_p: HBoxContainer
 var hearts_b: HBoxContainer
 var pause_layer: Control
 var plan_views: Array = []
+## First match: short tips over the board (see _tip()).
+var tips := false
+var tip_box: PanelContainer
+var tip_lbl: Label
+var tip_arrow: TipArrow
+var _picks := 0
 
 func rnd(a: float, b: float) -> float:
 	return a + randf() * (b - a)
@@ -128,7 +138,9 @@ func setup(opponent: Dictionary) -> void:
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tips = Save.d.tutorial == true
 	_build_ui()
+	if tips: _build_tips()
 	await get_tree().process_frame
 	new_game()
 
@@ -198,8 +210,14 @@ func _build_ui() -> void:
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board_wrap.add_child(frame)
-	banner = UI.outlined("", 76)
-	banner.set_anchors_preset(Control.PRESET_CENTER)
+	banner = UI.vbox(2)
+	banner.alignment = BoxContainer.ALIGNMENT_CENTER
+	banner_title = UI.outlined("", 72)
+	banner_sub = UI.outlined("", 36)
+	for l in [banner_title, banner_sub]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		banner.add_child(l)
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner.modulate.a = 0
 	board_wrap.add_child(banner)
@@ -223,8 +241,17 @@ func _build_ui() -> void:
 	pool_grid.columns = 3
 	pool_grid.add_theme_constant_override("h_separation", 10)
 	pool_grid.add_theme_constant_override("v_separation", 12)
-	pool_grid.custom_minimum_size = Vector2(0, 330)
+	# tall phones have room for bigger cards
+	card_h = 150.0 + clampf((get_viewport_rect().size.y - 1300.0) * 0.12, 0.0, 34.0)
+	var tray_h := card_h * 2.0 + 30.0
+	pool_grid.custom_minimum_size = Vector2(0, tray_h)
 	tray.add_child(pool_grid)
+	# during the fight the cards give way to the state of each lane
+	lane_panel = LanePanel.new()
+	lane_panel.game = self
+	lane_panel.custom_minimum_size = Vector2(0, tray_h)
+	lane_panel.visible = false
+	tray.add_child(lane_panel)
 	root.add_child(tray)
 
 func _resize() -> void:
@@ -242,7 +269,7 @@ func _resize() -> void:
 func new_game() -> void:
 	_gen += 1
 	G = {"round": 1, "hearts": {"p": 4, "b": 4}, "lanes": [], "phase": "draft", "pool": [], "order": [], "turn": 0, "sel": -1,
-		"lastLoser": "p" if randf() < 0.5 else "b", "units": [], "fx": [], "t": 0.0, "slow": 0.0, "shake": 0.0, "shakeA": 0.0, "stop": 0.0,
+		"lastLoser": "p" if (tips or randf() < 0.5) else "b", "units": [], "fx": [], "shells": [], "t": 0.0, "slow": 0.0, "shake": 0.0, "shakeA": 0.0, "stop": 0.0,
 		"speed": int(Save.setting("speed")), "over": false, "first": true, "result": [null, null, null], "ended": false, "surge": false,
 		"stats": {"kills": 0, "lanes": 0, "fuses": 0, "tricks": 0, "sweeps": 0, "q": {}}}
 	G.uid = 0
@@ -323,8 +350,11 @@ func next_turn() -> void:
 	if who == "p":
 		var surge_txt := L("Рывок! Твой выбор", "Surge! Your pick") if (G.surge and G.order[G.turn] == G.lastLoser) else L("Твой выбор", "Your pick")
 		_set_prompt(surge_txt, true)
+		_tip_pick()
 	else:
 		_set_prompt(L("Соперник выбирает…", "Rival is choosing…"), false)
+		if _picks == 1 and G.round == 1:
+			_tip(L("Соперник берёт из того же набора. Победи на 2 линиях из 3, чтобы выиграть раунд.", "The rival picks from the same cards. Win 2 of 3 lanes to win the round."))
 		bot_turn()
 
 func _player_can_pick() -> bool:
@@ -434,6 +464,7 @@ func card_click(i: int) -> void:
 		_set_prompt(L("Выбери линию соперника", "Tap a rival lane") if enemy else L("Выбери линию на своей половине", "Tap a lane on your half"), true)
 	else:
 		_set_prompt(L("Твой выбор", "Your pick"), true)
+	_tip_pick()
 
 func _board_input(e: InputEvent) -> void:
 	# On Android, taps reach Controls as emulated mouse clicks (emulate_mouse_from_touch),
@@ -450,45 +481,119 @@ func _board_input(e: InputEvent) -> void:
 	c.taken = "p"
 	G.sel = -1
 	G.turn += 1
+	_picks += 1
+	_tip("")
 	_render_pool()
 	next_turn()
 
+## The lane where this card would fuse for the player, or -1.
+func _fuse_lane(card: Dictionary) -> int:
+	for li in 3:
+		if fuse_level(card, li) > 0: return li
+	return -1
+
+## Level the player's fighter reaches if the card goes to this lane (0: no fuse).
+func fuse_level(card: Dictionary, li: int) -> int:
+	if card.kind != "u": return 0
+	for u in G.lanes[li].p:
+		if u.id == card.id and u.lv < 3: return mini(3, u.lv + card.lv)
+	return 0
+
+# ---------------- first-match tips ----------------
+func _build_tips() -> void:
+	tip_box = UI.panel(C_CREAM, 18)
+	tip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_lbl = UI.label("", 26, C_INK, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+	tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_box.add_child(tip_lbl)
+	board_wrap.add_child(tip_box)
+	tip_box.visible = false
+	tip_arrow = TipArrow.new()
+	tip_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_arrow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tip_arrow.visible = false
+	add_child(tip_arrow)
+
+## Shows a tip over the board ("" hides it), with an arrow at a global point.
+func _tip(text: String, at: Vector2 = Vector2.INF) -> void:
+	if not tips: return
+	tip_box.visible = text != ""
+	tip_lbl.text = text
+	_fit_wrapped()
+	tip_arrow.visible = at.is_finite()
+	if at.is_finite(): tip_arrow.at = at - global_position
+
+## A wrapped label only knows its height once it has its width, one layout pass
+## later, so the boxes around the banner and the tip are fitted every frame.
+func _fit_wrapped() -> void:
+	banner.size = Vector2(W - 40.0, 0)
+	banner.position = Vector2(20.0, (H - banner.size.y) / 2.0)
+	banner.pivot_offset = banner.size / 2.0
+	if tip_box != null:
+		tip_box.position = Vector2(24.0, 22.0)
+		tip_box.size = Vector2(W - 48.0, 0)
+
+## The tip for the player's turn, by how far the first match has got.
+func _tip_pick() -> void:
+	if not tips or not _my_turn(): return
+	var r := board_wrap.get_global_rect()
+	if _picks == 0:
+		if G.sel == -1:
+			_tip(L("Выбери карту. Нажми на любого бойца внизу.", "Pick a card. Tap any fighter below."),
+				pool_grid.global_position + Vector2(pool_grid.size.x / 6.0, 4.0))
+		else:
+			_tip(L("Теперь нажми на линию на своей половине поля.", "Now tap a lane on your half of the board."),
+				r.position + Vector2(r.size.x / 6.0, r.size.y * 0.72))
+	elif G.round == 1 and _picks == 1:
+		_tip(L("Не оставляй линии пустыми, иначе соперник возьмёт их без боя. Цифры в центре показывают силу сторон.", "Don't leave a lane empty or the rival takes it for free. The numbers in the middle show each side's power."))
+	elif G.round == 1 and _picks == 2:
+		_tip(L("Одинаковые бойцы на одной линии сливаются и становятся сильнее. Такие карты отмечены зелёной стрелкой.", "The same fighter on the same lane fuses and gets stronger. Look for the green arrow on cards."))
+	elif G.round == 2 and G.sel == -1:
+		_tip(L("Бойцы остаются на поле до конца матча. Проигравший раунд выбирает первым.", "Fighters stay on the board all match. Whoever lost the round picks first."))
+	else:
+		_tip("")
+
 # ---------------- bot ----------------
-func bot_choice() -> Dictionary:
+func bot_choice(me: String = "b", skill: float = -1.0) -> Dictionary:
+	var foe := "p" if me == "b" else "b"
 	var best := {}
-	var noise := lerpf(1.1, 0.2, clampf(float(opp.get("skill", 0.5)), 0.0, 1.0))
+	if skill < 0.0: skill = float(opp.get("skill", 0.5))
+	var noise := lerpf(1.1, 0.2, clampf(skill, 0.0, 1.0))
+	# noise alone hardly hurts the bot, so a weak one also plays some cards at random
+	var blunder := randf() < lerpf(0.55, 0.0, clampf(skill / 0.6, 0.0, 1.0))
 	for i in G.pool.size():
 		var c: Dictionary = G.pool[i]
 		if c.taken != "": continue
 		for li in 3:
-			if not can_place("b", c, li): continue
-			var pp := lane_pow("p", li)
-			var bp := lane_pow("b", li)
+			if not can_place(me, c, li): continue
+			var pl: Array = G.lanes[li][foe]
+			var pp := lane_pow(foe, li)
+			var bp := lane_pow(me, li)
 			var v := 0.0
 			if c.kind == "t":
 				if c.id == "jar":
 					var top := 0
-					for u in G.lanes[li].p: top = maxi(top, u.lv)
+					for u in pl: top = maxi(top, u.lv)
 					v = (LV[top] - LV[top - 1]) * 1.15 + (0.6 if pp > bp else 0.0)
 				else:
 					v = bp * 0.33 + (0.5 if absf(pp - bp) < 1.5 else 0.0)
 			else:
 				var m = null
-				for u in G.lanes[li].b:
+				for u in G.lanes[li][me]:
 					if u.id == c.id: m = u
 				v = (LV[mini(3, m.lv + c.lv)] - LV[m.lv] + 0.25) if m != null else LV[c.lv]
 				var need := pp - bp
 				v *= 1.0 + clampf(need / (pp + bp + 1.0) * 1.6, -0.4, 1.2)
 				if pp > 0 and bp == 0: v += 1.6
 				if pp == 0 and bp == 0: v += 0.7
-				if c.id == "tort" and G.lanes[li].p.any(func(u): return u.id == "bees"): v += 0.5
-				if c.id == "owl" and G.lanes[li].p.any(func(u): return u.id == "cactus"): v += 0.4
-				var pl: Array = G.lanes[li].p
+				if c.id == "tort" and pl.any(func(u): return u.id == "bees"): v += 0.5
+				if c.id == "owl" and pl.any(func(u): return u.id == "cactus"): v += 0.4
 				if (c.id == "pyro" or c.id == "lineman" or c.id == "tort") and pl.size() >= 3: v += 0.4
 				if c.id == "paparazzi" and pl.any(func(u): return u.id == "golem" or u.id == "biker" or u.id == "cactus"): v += 0.3
 				if c.id == "courier" and pl.any(func(u): return ROW[u.id] == 2): v += 0.4
-				if c.id == "coach" and G.lanes[li].b.size() >= 2: v += 0.3
-			v += rnd(0.0, noise)
+				if c.id == "coach" and G.lanes[li][me].size() >= 2: v += 0.3
+			v = randf() if blunder else v + rnd(0.0, noise)
 			if best.is_empty() or v > best.v: best = {"i": i, "li": li, "v": v}
 	return best
 
@@ -542,6 +647,9 @@ func slots(li: int, side: String, arr: Array) -> Array:
 		for k in g.size():
 			var n := g.size()
 			var x := lane_x(li) + ((float(k) / (n - 1) - 0.5) * W / 5.5 if n > 1 else 0.0)
+			# wide fighters (a Lv3 biker) must not hang over the lane or the board edge
+			var ur: float = minf(18.0 * S * U[g[k].id].size * (1.0 + 0.12 * (g[k].lv - 1)) * 1.25, W / 6.0)
+			x = clampf(x, li * W / 3.0 + ur, (li + 1) * W / 3.0 - ur)
 			var y0 := (0.7 + ri * 0.1) * H
 			out.append({"u": g[k], "x": x, "y": y0 if side == "p" else H - y0})
 	return out
@@ -553,6 +661,7 @@ func start_battle() -> void:
 	G.heal_count = {}
 	G.ended = false
 	G.spawn = []
+	G.shells = []
 	_clear_units()
 	_render_hud()
 	_render_pool()
@@ -578,6 +687,7 @@ func start_battle() -> void:
 			if c.lv == 3: lv3 += 1
 	if lv3 >= 2: _q("lv3pair")
 	_set_prompt(L("Драка…", "Brawling…"), false)
+	_tip("")
 	Sfx.play("whoosh")
 
 ## One fighter on the board (n > 1 splits a swarm card into bodies).
@@ -728,7 +838,8 @@ func step(dt: float) -> void:
 			hit(u, tg, dmg)
 		elif u.id == "tort" or u.id == "pyro":
 			var R: float = U[u.id].splash * S * ((1.6 if u.id == "tort" else 1.4) if u.lv == 3 else 1.0)
-			G.fx.append({"k": "shell", "x1": u.x, "y1": u.y, "x2": tg.x, "y2": tg.y, "t": 0.5, "m": 0.5, "R": R, "src": u, "side": u.side, "li": u.li, "dmg": u.dmg, "done": false, "pyro": u.id == "pyro"})
+			G.fx.append({"k": "shell", "x1": u.x, "y1": u.y, "x2": tg.x, "y2": tg.y, "t": 0.5, "m": 0.5, "pyro": u.id == "pyro"})
+			G.shells.append({"at": G.t + 0.5, "x2": tg.x, "y2": tg.y, "R": R, "src": u, "side": u.side, "li": u.li, "dmg": u.dmg, "pyro": u.id == "pyro"})
 			Sfx.play("crackle" if u.id == "pyro" else "amp")
 		elif u.id == "lineman":
 			_chain(u, tg, foes)
@@ -775,18 +886,19 @@ func step(dt: float) -> void:
 		var hi: float = (a.li + 1) * W / 3.0 - a.r - 4
 		a.x = clampf(a.x, lo, hi)
 		a.y = clampf(a.y, a.r, H - a.r)
-	# shells landing
-	for f in G.fx.duplicate():
-		if f.k == "shell" and not f.done and f.t <= dt:
-			f.done = true
+	# shells land by the fight clock: the effects list is aged by the drawing
+	# layer, and a frame longer than one step used to drop shells before they hit
+	for f in G.shells.duplicate():
+		if G.t >= f.at:
+			G.shells.erase(f)
 			for o in us:
 				if o.alive and o.li == f.li and o.side != f.side and Vector2(o.x - f.x2, o.y - f.y2).length() <= f.R:
 					hit(f.src, o, f.dmg)
-					_q("blast" if f.get("pyro", false) else "splash", 1, f.side)
-			G.fx.append({"k": "boom", "x": f.x2, "y": f.y2, "R": f.R, "t": 0.35, "m": 0.35, "c": Color(1, 0.4, 0.25) if f.get("pyro", false) else Color(1, 0.62, 0.26)})
+					_q("blast" if f.pyro else "splash", 1, f.side)
+			G.fx.append({"k": "boom", "x": f.x2, "y": f.y2, "R": f.R, "t": 0.35, "m": 0.35, "c": Color(1, 0.4, 0.25) if f.pyro else Color(1, 0.62, 0.26)})
 			G.shake = maxf(G.shake, 0.18); G.shakeA = maxf(G.shakeA, 4.5); G.stop = maxf(G.stop, 0.05)
 			for i in 5: dust(f.x2 + rnd(-f.R, f.R) * 0.7, f.y2 + rnd(-4, 4), f.R * 0.5)
-			Sfx.play("boom" if f.get("pyro", false) else "wub")
+			Sfx.play("boom" if f.pyro else "wub")
 	# lane resolution
 	for li in 3:
 		if G.result[li] != null: continue
@@ -1085,6 +1197,7 @@ func game_over() -> void:
 
 func _finish(res: String) -> void:
 	_gen += 1
+	Save.d.tutorial = false
 	if res == "win":
 		if G.hearts.p >= 4: _q("flawless")
 		if G.get("lost_r1", false): _q("comeback")
@@ -1102,11 +1215,11 @@ func _finish(res: String) -> void:
 	finished.emit(res, {"rounds": G.round, "hearts": [G.hearts.p, G.hearts.b], "stats": G.stats})
 
 func show_banner(m: String, s: String) -> void:
-	banner.text = m + "\n" + s
-	banner.add_theme_font_size_override("font_size", int(clampf(W * 0.09, 40, 72)))
-	banner.size = Vector2(W, 200)
-	banner.position = Vector2(0, H / 2.0 - 100)
-	banner.pivot_offset = banner.size / 2.0
+	banner_title.text = m
+	banner_sub.text = s
+	banner_title.add_theme_font_size_override("font_size", int(clampf(W * 0.1, 40, 72)))
+	banner_sub.add_theme_font_size_override("font_size", int(clampf(W * 0.05, 24, 36)))
+	_fit_wrapped()
 	var tw := create_tween()
 	banner.modulate.a = 0
 	banner.scale = Vector2(0.6, 0.6)
@@ -1133,15 +1246,19 @@ func _rebuild_plan(fuse_at: Dictionary = {}) -> void:
 			var k := 0
 			for sl in slots(li, side, G.lanes[li][side]):
 				var u: Dictionary = sl.u
-				var r: float = 18.0 * S * U[u.id].size * (1.0 + 0.12 * (u.lv - 1)) * (1.6 if u.id == "bees" else 1.0) * 0.95
-				var v := CritterView.new()
-				v.id = u.id; v.lv = u.lv; v.side = side; v.r = r
-				v.position = Vector2(sl.x, sl.y)
-				v.t = k + li + randf()
-				units_layer.add_child(v)
-				if not fuse_at.is_empty() and fuse_at.lane == li and fuse_at.side == side and fuse_at.id == u.id:
-					v.set_meta("fuse_t", 0.0)
-				plan_views.append(v)
+				var r: float = 18.0 * S * U[u.id].size * (1.0 + 0.12 * (u.lv - 1))
+				# a swarm card shows all its bodies, as in the fight
+				var n := (5 if u.lv == 3 else 3) if u.id == "bees" else 1
+				for j in n:
+					var v := CritterView.new()
+					v.id = u.id; v.lv = u.lv; v.side = side; v.r = r
+					var off := Vector2((j - (n - 1) / 2.0) * r * 0.95, (j % 2) * r * 0.7) if n > 1 else Vector2.ZERO
+					v.position = Vector2(clampf(sl.x + off.x, li * W / 3.0 + r, (li + 1) * W / 3.0 - r), sl.y + off.y)
+					v.t = k + li + randf()
+					units_layer.add_child(v)
+					if not fuse_at.is_empty() and fuse_at.lane == li and fuse_at.side == side and fuse_at.id == u.id:
+						v.set_meta("fuse_t", 0.0)
+					plan_views.append(v)
 				k += 1
 	# prepare frames for everyone on the board while the draft goes on
 	for li in 3:
@@ -1189,11 +1306,13 @@ func _process(rdt: float) -> void:
 					v.remove_meta("fuse_t"); v.set_anim("idle")
 			v.t += rdt
 			v.refresh()
+	_fit_wrapped()
 	under_fx.dt = fdt
 	over_fx.dt = fdt
 	under_fx.queue_redraw()
 	over_fx.queue_redraw()
 	board_bg.queue_redraw()
+	if lane_panel.visible: lane_panel.queue_redraw()
 
 func _update_battle_views() -> void:
 	for u in G.units:
@@ -1241,6 +1360,8 @@ func _render_hud() -> void:
 
 func _render_pool() -> void:
 	for c in pool_grid.get_children(): c.queue_free()
+	pool_grid.visible = G.phase != "battle"
+	lane_panel.visible = G.phase == "battle"
 	if G.phase == "battle":
 		return
 	for i in G.pool.size():
@@ -1248,7 +1369,8 @@ func _render_pool() -> void:
 		var card := Card.new()
 		card.data = c
 		card.sel = G.sel == i
-		card.custom_minimum_size = Vector2(0, 150)
+		card.fuses = c.taken == "" and c.kind == "u" and _fuse_lane(c) >= 0
+		card.custom_minimum_size = Vector2(0, card_h)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var idx: int = i
 		card.pressed.connect(func(): card_click(idx))
@@ -1282,7 +1404,12 @@ func _toggle_pause() -> void:
 		res.pressed.connect(_toggle_pause)
 		v.add_child(res)
 		var give := UI.button(L("Сдаться", "Surrender"), Color("#ff8a8a"))
+		give.name = "Surrender"
 		give.pressed.connect(func():
+			if not give.has_meta("sure"):
+				give.set_meta("sure", true)
+				give.text = L("Точно сдаться?", "Really surrender?")
+				return
 			pause_layer.visible = false
 			get_tree().paused = false
 			_finish("loss"))
@@ -1292,6 +1419,9 @@ func _toggle_pause() -> void:
 		pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(pause_layer)
 		pause_layer.visible = false
+	var gb: Button = pause_layer.find_child("Surrender", true, false)
+	gb.remove_meta("sure")
+	gb.text = L("Сдаться", "Surrender")
 	pause_layer.visible = not pause_layer.visible
 	get_tree().paused = pause_layer.visible
 
@@ -1339,7 +1469,13 @@ class BoardBg extends Node2D:
 			for li in 3:
 				if g.can_place("p", card, li):
 					var enemy: bool = card.kind == "t" and not Battle.T[card.id].own
-					draw_rect(Rect2(li * W / 3.0 + 6, 8 if enemy else H * 0.5, W / 3.0 - 12, H * 0.5 - 8), Color(1, 0.79, 0.24, pulse))
+					var fuse_lv: int = g.fuse_level(card, li)
+					var hl := Color(0.37, 0.95, 0.45, pulse + 0.1) if fuse_lv > 0 else Color(1, 0.79, 0.24, pulse)
+					draw_rect(Rect2(li * W / 3.0 + 6, 8 if enemy else H * 0.5, W / 3.0 - 12, H * 0.5 - 8), hl)
+					if fuse_lv > 0:
+						var ft := UI.title_font()
+						_text(ft, g.L("Слияние", "Fuse"), Vector2(g.lane_x(li), H * 0.57), 26, Color("#fff6e3"))
+						_text(ft, g.L("до ур. %d", "to Lv%d") % fuse_lv, Vector2(g.lane_x(li), H * 0.57 + 28), 22, Color("#fff6e3"))
 		if G.phase != "battle":
 			var f := UI.title_font()
 			for li in 3:
@@ -1490,11 +1626,88 @@ class FxLayer extends Node2D:
 				draw_rect(Rect2(u.x - w / 2 - 1, uy - u.r * 1.9 - 1, w + 2, 7), Critters.INK)
 				draw_rect(Rect2(u.x - w / 2, uy - u.r * 1.9, w * maxf(0.0, u.hp / u.max), 5), Color("#3aa8ff") if u.side == "p" else Color("#ff4d6a"))
 
+## Shown instead of the cards during a fight: who is ahead on each lane.
+class LanePanel extends Control:
+	var game
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var G: Dictionary = game.G
+		if G.is_empty() or G.phase != "battle": return
+		var f := UI.title_font()
+		var gap := 10.0
+		var w := (size.x - gap * 2.0) / 3.0
+		var h := minf(size.y - 74.0, 250.0)
+		for li in 3:
+			var res = G.result[li]
+			var bg := Color("#fff6e3")
+			if res == "p": bg = Color("#bfe2ff")
+			elif res == "b": bg = Color("#ffc9d1")
+			elif res == "d": bg = Color("#d9cfc4")
+			var r := Rect2(li * (w + gap), 4, w, h)
+			draw_style_box(UI.box(bg, 16, 3, 6), r)
+			var cx := r.position.x + w / 2.0
+			_side(f, li, "b", r.position + Vector2(14, 16), w - 28.0)
+			_side(f, li, "p", r.position + Vector2(14, h - 78.0), w - 28.0)
+			var mid: String = game.L("Линия %d", "Lane %d") % (li + 1)
+			var mc := Color("#5c2a10")
+			if res == "p": mid = game.L("Твоя!", "Yours!"); mc = Color("#1557b8")
+			elif res == "b": mid = game.L("Соперник", "Rival"); mc = Color("#b3122f")
+			elif res == "d": mid = game.L("Ничья", "Draw")
+			_mid(f, mid, Vector2(cx, r.position.y + h / 2.0 + 9), 26, mc)
+		# time left until the rush, then its damage multiplier
+		var y := h + 20.0
+		var left: float = Battle.RUSH_T - G.t
+		var k := clampf(G.t / Battle.RUSH_T, 0.0, 1.0)
+		draw_style_box(_bar(Color(0.1, 0.05, 0.02, 0.3)), Rect2(0, y, size.x, 34))
+		if k > 0.04: draw_style_box(_bar(Color("#ffc93c") if left > 0 else Color("#ff6a4d")), Rect2(0, y, size.x * k, 34))
+		var s: String = game.L("До ускорения: %d с", "Rush in %d s") % ceili(left) if left > 0 else game.L("Ускорение! Урон ×%.1f", "Rush! Damage ×%.1f") % game.rush()
+		_mid(f, s, Vector2(size.x / 2.0, y + 25), 22, Critters.INK)
+	func _side(f: Font, li: int, side: String, at: Vector2, w: float) -> void:
+		var hp := 0.0
+		var mx := 0.0
+		var alive := 0
+		for u in game.G.units:
+			if u.li != li or u.side != side or u.summon: continue
+			mx += u.max
+			if u.alive:
+				hp += maxf(0.0, u.hp); alive += 1
+		var col := Color("#3aa8ff") if side == "p" else Color("#ff4d6a")
+		var txt: String = game.L("Бойцов: %d", "Fighters: %d") % alive
+		draw_string(f, at + Vector2(0, 20), txt, HORIZONTAL_ALIGNMENT_LEFT, w, 20, Critters.INK)
+		var by := at.y + 30.0
+		draw_style_box(_bar(Color(0.1, 0.05, 0.02, 0.22)), Rect2(at.x, by, w, 22))
+		var q := hp / mx if mx > 0.0 else 0.0
+		if q > 0.0: draw_style_box(_bar(col), Rect2(at.x, by, maxf(14.0, w * q), 22))
+	func _bar(c: Color) -> StyleBoxFlat:
+		var s := StyleBoxFlat.new()
+		s.bg_color = c
+		s.set_corner_radius_all(8)
+		return s
+	func _mid(f: Font, s: String, at: Vector2, sz: int, c: Color) -> void:
+		draw_string(f, at - Vector2(f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x / 2.0, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
+
+## Bouncing arrow of the first-match tips.
+class TipArrow extends Control:
+	var at := Vector2.ZERO
+	var _t := 0.0
+	func _process(d: float) -> void:
+		if not visible: return
+		_t += d
+		queue_redraw()
+	func _draw() -> void:
+		var cv := Cv.new(self)
+		cv.translate(at.x, at.y - 14.0 - absf(sin(_t * 4.0)) * 18.0)
+		cv.begin(); cv.move(0, 0); cv.line_to(-26, -30); cv.line_to(-11, -30); cv.line_to(-11, -62); cv.line_to(11, -62); cv.line_to(11, -30); cv.line_to(26, -30); cv.close()
+		cv.fill(Color("#ffc93c")); cv.stroke(Critters.INK, 5.0)
+
 # ---------------- card in the draft tray ----------------
 class Card extends Button:
 	var data: Dictionary
 	var sel := false
 	var eye := false
+	## The player already has this fighter somewhere, so the card can fuse.
+	var fuses := false
 	var view: CritterView
 	func _ready() -> void:
 		focus_mode = Control.FOCUS_NONE
@@ -1506,7 +1719,8 @@ class Card extends Button:
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var art := Control.new()
 		# leaves room for a two-line description under the name
-		art.custom_minimum_size = Vector2(0, 60)
+		var extra := maxf(0.0, custom_minimum_size.y - 150.0)
+		art.custom_minimum_size = Vector2(0, 60 + extra)
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(art)
 		var nm: String = Battle.unit_name(data.id) if data.kind == "u" else Battle.trick_name(data.id)
@@ -1518,6 +1732,7 @@ class Card extends Button:
 		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		# two lines fit the card; longer text would spill over the next row
 		ds.max_lines_visible = 2
+		ds.custom_minimum_size = Vector2(0, 48)
 		ds.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		ds.add_theme_constant_override("line_spacing", -3)
 		ds.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1528,7 +1743,7 @@ class Card extends Button:
 		if data.kind == "u":
 			view = CritterView.new()
 			view.id = data.id; view.lv = data.lv; view.side = "p"; view.no_ring = true
-			view.r = 22
+			view.r = 22 + extra * 0.3
 			art.add_child(view)
 			art.resized.connect(func(): view.position = Vector2(art.size.x / 2, art.size.y * 0.48))
 		else:
@@ -1537,15 +1752,16 @@ class Card extends Button:
 			ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			art.add_child(ic)
 		if taken:
-			modulate.a = 0.4
+			# only the card fades; the tag with who took it stays readable
+			(get_child(0) as Control).modulate.a = 0.4
 			scale = Vector2(0.94, 0.94)
 		pivot_offset = size / 2
 		resized.connect(func(): pivot_offset = size / 2)
 		position.y += 20
-		modulate.a *= 1.0
 	func _draw() -> void:
 		var bg := Color("#ffe9b0") if data.kind == "t" else Color("#fff6e3")
-		var sb := UI.box(bg, 14, 3, 6)
+		var fade := 0.4 if data.taken != "" else 1.0
+		var sb := UI.box(Color(bg, fade), 14, 3, 6, Color(UI.INK, fade))
 		var r := Rect2(Vector2.ZERO, size)
 		if sel: r.position.y -= 10
 		if sel or eye:
@@ -1559,6 +1775,11 @@ class Card extends Button:
 			draw_style_box(lb, Rect2(size.x - 52, 6 + (r.position.y), 46, 28))
 			var f := UI.title_font()
 			draw_string(f, Vector2(size.x - 46, 28 + r.position.y), "Lv%d" % data.lv, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Critters.INK)
+		if fuses:
+			var cv := Cv.new(self)
+			cv.translate(24, 28 + r.position.y)
+			cv.begin(); cv.move(0, -13); cv.line_to(12, 1); cv.line_to(5, 1); cv.line_to(5, 12); cv.line_to(-5, 12); cv.line_to(-5, 1); cv.line_to(-12, 1); cv.close()
+			cv.fill(Color("#5fd36a")); cv.stroke(Critters.INK, 2.5)
 		if data.taken != "":
 			var who: String = Save.L("Ты", "You") if data.taken == "p" else Save.L("Соперник", "Rival")
 			var f2 := UI.title_font()

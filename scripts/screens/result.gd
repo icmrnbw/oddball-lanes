@@ -2,6 +2,7 @@ class_name ResultScreen
 extends Screen
 
 var data: Dictionary = {}
+var _confetti: Confetti
 
 func build() -> void:
 	var center := CenterContainer.new()
@@ -27,7 +28,8 @@ func build() -> void:
 	var dt: int = data.get("dt", 0)
 	var tl := UI.label("%s%d" % ["+" if dt >= 0 else "", dt], 56, UI.GREEN.darkened(0.25) if dt >= 0 else Color("#d1343e"), UI.title_font())
 	tr_row.add_child(tl)
-	var total := UI.label("  → %d" % Save.d.trophies, 40, UI.INK, UI.title_font())
+	var after := int(Save.d.trophies)
+	var total := UI.label("  → %d" % after, 40, UI.INK, UI.title_font())
 	tr_row.add_child(total)
 	pv.add_child(tr_row)
 	var rw := UI.hbox(16)
@@ -68,11 +70,52 @@ func build() -> void:
 	var again := UI.button(L("Ещё бой", "Play again"), UI.GOLD, 40, 110)
 	again.pressed.connect(func(): main.go("search"))
 	v.add_child(again)
-	var home := UI.button(L("В меню", "Home"), Color("#f2efe6"), 32, 86)
+	var row2 := UI.hbox(12)
+	var home := UI.button(L("В меню", "Home"), Color("#f2efe6"), 30, 86)
+	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home.pressed.connect(func(): main.go("home"))
-	v.add_child(home)
+	row2.add_child(home)
+	var ups := Save.upgradable()
+	if ups > 0:
+		var up := UI.button(L("Улучшить", "Upgrade"), UI.GREEN, 30, 86)
+		up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		up.pressed.connect(func(): main.go("units"))
+		UI.badge(up, ups)
+		row2.add_child(up)
+	v.add_child(row2)
 	center.add_child(v)
 	title.pivot_offset = Vector2(300, 50)
 	title.scale = Vector2(0.4, 0.4)
 	var tw := create_tween()
 	tw.tween_property(title, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# trophies count up (or down) to the new total
+	if dt != 0:
+		total.text = "  → %d" % (after - dt)
+		tw.tween_method(func(x: float): total.text = "  → %d" % roundi(x), float(after - dt), float(after), 0.7)
+	if res == "win":
+		_confetti = Confetti.new()
+		add_child(_confetti)
+		_confetti.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+## Paper confetti falling over a won match for a few seconds.
+class Confetti extends Control:
+	const COLS := ["#ffc93c", "#3aa8ff", "#ff4d6a", "#5fd36a", "#b48cff", "#fff6e3"]
+	var bits: Array = []
+	var _t := 0.0
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for i in 90:
+			bits.append({"x": randf(), "y": -randf() * 0.9, "v": randf_range(0.28, 0.5), "a": randf() * TAU, "s": randf_range(8, 16), "c": Color(COLS[i % COLS.size()])})
+	func _process(d: float) -> void:
+		_t += d
+		if _t > 5.0:
+			queue_free()
+			return
+		queue_redraw()
+	func _draw() -> void:
+		for b in bits:
+			var y: float = b.y + b.v * _t
+			if y < -0.05 or y > 1.05: continue
+			draw_set_transform(Vector2((b.x + sin(_t * 2.0 + b.a) * 0.03) * size.x, y * size.y), b.a + _t * 3.0, Vector2(1.0, 0.35 + 0.65 * absf(sin(_t * 5.0 + b.a))))
+			draw_rect(Rect2(-b.s / 2.0, -b.s / 2.0, b.s, b.s), Color(b.c, clampf(5.0 - _t, 0.0, 1.0)))
+		draw_set_transform(Vector2.ZERO)

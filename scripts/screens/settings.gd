@@ -33,6 +33,9 @@ func build() -> void:
 	v.add_child(lg)
 	p.add_child(v)
 	c.add_child(p)
+	var how := UI.button(L("Как играть", "How to play"), Color("#f2efe6"))
+	how.pressed.connect(func(): show_rules(main))
+	c.add_child(how)
 	var back := UI.button(L("Назад", "Back"), Color("#f2efe6"))
 	back.pressed.connect(func(): main.go("home"))
 	c.add_child(back)
@@ -45,9 +48,9 @@ func build() -> void:
 			reset.text = L("Точно? Нажми ещё раз", "Sure? Tap again")
 			return
 		Save.reset()
-		main.go("home"))
+		get_tree().reload_current_scene())
 	c.add_child(reset)
-	var ver := UI.label("Oddball Lanes v%s · Godot %s" % [ProjectSettings.get_setting("application/config/version"), Engine.get_version_info().string], 18, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
+	var ver := UI.label("Oddball Lanes v%s" % ProjectSettings.get_setting("application/config/version"), 18, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER)
 	# tester shortcut: seven taps on the version open every fighter
 	ver.mouse_filter = Control.MOUSE_FILTER_STOP
 	var taps := [0]

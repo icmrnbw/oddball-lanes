@@ -11,7 +11,8 @@ func build() -> void:
 	var an := Save.arena_name(ai)
 	v.add_child(UI.outlined(an, 54 if an.length() <= 18 else 44))
 	var stage := Control.new()
-	stage.custom_minimum_size = Vector2(0, 260)
+	# tall phones have spare height: give it to the arena picture
+	stage.custom_minimum_size = Vector2(0, 260 + clampf(get_viewport_rect().size.y - 1330.0, 0.0, 200.0))
 	v.add_child(stage)
 	var ids := Save.unlocked()
 	ids.shuffle()
@@ -55,13 +56,19 @@ func build() -> void:
 	var play := UI.button(L("В БОЙ!", "BATTLE!"), UI.GOLD, 54, 130)
 	play.pressed.connect(func(): main.go("search"))
 	c.add_child(play)
+	if Save.d.tutorial:
+		# first launch: point at the button, the first match explains the rest
+		play.resized.connect(func(): play.pivot_offset = play.size / 2.0)
+		var tw := play.create_tween().set_loops()
+		tw.tween_property(play, "scale", Vector2(1.03, 1.03), 0.45).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(play, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
 	var row := UI.hbox(12)
 	var road := UI.button(L("Путь лиги", "League road"), Color("#f2efe6"), 26, 84)
 	road.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var claim := 0
 	for i in Save.ROAD.size():
 		if Save.road_claimable(i): claim += 1
-	if claim > 0: road.text += " (%d)" % claim
+	UI.badge(road, claim)
 	road.pressed.connect(func(): main.go("road"))
 	row.add_child(road)
 	var gift := UI.button(L("Подарок", "Gift") if Save.gift_ready() else L("Завтра", "Tomorrow"), Color("#ff8aa4") if Save.gift_ready() else Color("#d9cfc4"), 26, 84)
@@ -74,6 +81,7 @@ func build() -> void:
 			main.toast(L("Подарок: ", "Gift: ") + reward_text(r), UI.GOLD)
 			main.go("home"))
 	row.add_child(gift)
+	if Save.gift_ready(): UI.badge(gift, 1)
 	c.add_child(row)
 	# quests preview
 	var qp := UI.panel()
@@ -111,48 +119,3 @@ func build() -> void:
 	# stats strip
 	var s: Dictionary = Save.d.stats
 	c.add_child(UI.label(L("Матчей: %d · Побед: %d · Рекорд: %d кубков", "Games: %d · Wins: %d · Best: %d trophies") % [s.games, s.wins, Save.d.best], 20, UI.MUTE, UI.bold_font(), HORIZONTAL_ALIGNMENT_CENTER))
-	if Save.d.tutorial:
-		_rules()
-
-var _rules_dim: Control
-
-## Android back closes the rules card first.
-func on_back() -> bool:
-	if is_instance_valid(_rules_dim):
-		Save.d.tutorial = false
-		Save.save_game()
-		_rules_dim.queue_free()
-		return true
-	return false
-
-func _rules() -> void:
-	var dim := ColorRect.new()
-	_rules_dim = dim
-	dim.color = Color(0.2, 0.08, 0.02, 0.6)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-	var cc := CenterContainer.new()
-	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.add_child(cc)
-	var p := UI.panel()
-	p.custom_minimum_size = Vector2(620, 0)
-	var v := UI.vbox(12)
-	v.add_child(UI.title("Oddball Lanes", 60))
-	var lines := [
-		L("Вы с соперником по очереди берёте карты из общего набора.", "You and the rival take turns picking from the same cards."),
-		L("Нажми карту, потом линию на своей половине. Одинаковые бойцы в одной линии сливаются и растут в уровне.", "Tap a card, then a lane on your half. The same fighter in the same lane fuses and levels up."),
-		L("Выиграй 2 линии из 3, чтобы взять раунд. Пустая линия — бесплатная победа сопернику.", "Win 2 of 3 lanes to win the round. An empty lane is a free win for the other side."),
-		L("У каждого 4 сердца. Победа всухую снимает 2. Проигравший выбирает первым.", "Each side has 4 hearts. A sweep costs 2. The loser picks first next round."),
-	]
-	for t in lines:
-		var l := UI.label("• " + t, 24, UI.INK, UI.body_font())
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(l)
-	var ok := UI.button(L("Понятно!", "Got it!"))
-	ok.pressed.connect(func():
-		Save.d.tutorial = false
-		Save.save_game()
-		dim.queue_free())
-	v.add_child(ok)
-	p.add_child(v)
-	cc.add_child(p)

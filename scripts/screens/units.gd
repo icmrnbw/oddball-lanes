@@ -16,23 +16,6 @@ func build() -> void:
 	ids.append_array(Critters.IDS.filter(func(i): return not Save.d.units[i].unlocked))
 	for id in ids:
 		grid.add_child(_card(id))
-	if keep_scroll > 0:
-		var y := keep_scroll
-		keep_scroll = 0
-		_restore_scroll.call_deferred(y)
-
-## Scroll offset to come back to after a rebuild (upgrade, unlock).
-static var keep_scroll := 0
-
-func _restore_scroll(y: int) -> void:
-	await get_tree().process_frame
-	var sc := _scroller()
-	if sc: sc.scroll_vertical = y
-
-func _rebuild() -> void:
-	var sc := _scroller()
-	keep_scroll = sc.scroll_vertical if sc else 0
-	main.go("units")
 
 func _card(id: String) -> Control:
 	var u: Dictionary = Save.d.units[id]
@@ -120,11 +103,6 @@ func _tap_to_open(ctl: Control, id: String) -> void:
 			if not moved:
 				Sfx.play("tap")
 				_open_viewer(id))
-
-func _scroller() -> ScrollContainer:
-	for ch in get_children():
-		if ch is ScrollContainer: return ch
-	return null
 
 # ---------------- fighter viewer ----------------
 const ANIM_NAMES := [["idle", "Стойка", "Idle"], ["walk", "Ходьба", "Walk"], ["attack", "Атака", "Attack"],

@@ -184,8 +184,11 @@ func save_game() -> void:
 			DirAccess.rename_absolute(tmp, PATH)
 	changed.emit()
 
+## Starts over; language, sound and the other settings stay as they are.
 func reset() -> void:
+	var keep: Dictionary = d.settings
 	d = default_data()
+	d.settings = keep
 	refresh_daily()
 	save_game()
 
@@ -255,9 +258,20 @@ func add(coins: int = 0, gems: int = 0) -> void:
 	d.coins = int(d.coins) + coins
 	d.gems = int(d.gems) + gems
 
+## Unlocked fighters that can still be upgraded (all unlocked ones once every
+## one of them is at the top level): new cards go only to these.
+func card_pool() -> Array:
+	var all := unlocked()
+	var open := all.filter(func(id): return unit_level(id) < MAX_LEVEL)
+	return open if not open.is_empty() else all
+
+## How many fighters can be upgraded right now.
+func upgradable() -> int:
+	return unlocked().filter(func(id): return can_upgrade(id)).size()
+
 ## Gives n cards spread over random unlocked characters. Returns {id: count}.
 func give_cards(n: int) -> Dictionary:
-	var pool := unlocked()
+	var pool := card_pool()
 	var out := {}
 	if pool.is_empty():
 		return out
@@ -292,7 +306,7 @@ func refresh_daily() -> bool:
 		dirty = true
 	if d.shop_day != day:
 		d.shop_day = day
-		var ids := unlocked()
+		var ids := card_pool()
 		ids.shuffle()
 		d.shop = []
 		for id in ids.slice(0, 3):

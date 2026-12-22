@@ -52,7 +52,8 @@ class Bake:
 	var drawn := -1                # engine frame the cells were drawn in
 
 var _combos := {}
-var _queue: Array = []        # [combo, anim, idx], idle frames first
+var _queue_first: Array = []  # [combo, anim, idx]: the first idle frame of each fighter
+var _queue: Array = []        # the rest of the idle frames
 var _queue_lo: Array = []     # other animations
 var _frame := 0
 var _ring: Array[Bake] = []
@@ -94,9 +95,10 @@ func get_combo(id: String, lv: int, r: float) -> Combo:
 		var fr: Array = []
 		fr.resize(n)
 		c.frames[a] = fr
-	# the first idle frame goes to the front so the unit shows up right away;
+	# first idle frames go ahead of everything, in the order they were asked for,
+	# so the fighters at the top of a list show up right away;
 	# other animations are baked only when something asks for them
-	_queue.push_front([c, "idle", 0])
+	_queue_first.append([c, "idle", 0])
 	c.pending += 1
 	for i in range(1, ANIMS.idle.n):
 		_queue.append([c, "idle", i])
@@ -123,6 +125,7 @@ func purge(keep_frames: int = 600) -> void:
 	for k in drop:
 		_bytes -= (_combos[k] as Combo).bytes
 		_combos.erase(k)
+	_queue_first = _queue_first.filter(func(q): return _combos.has((q[0] as Combo).key))
 	_queue = _queue.filter(func(q): return _combos.has((q[0] as Combo).key))
 	_queue_lo = _queue_lo.filter(func(q): return _combos.has((q[0] as Combo).key))
 
@@ -204,9 +207,12 @@ func _ensure_ring() -> void:
 		b.vp = vp
 		_ring.append(b)
 
+func _idle() -> bool:
+	return _queue_first.is_empty() and _queue.is_empty() and _queue_lo.is_empty()
+
 func _process(d: float) -> void:
 	_frame += 1
-	if _ring.is_empty() and _queue.is_empty() and _queue_lo.is_empty():
+	if _ring.is_empty() and _idle():
 		return
 	_ensure_ring()
 	for b in _ring:
@@ -218,7 +224,7 @@ func _process(d: float) -> void:
 			_read_back(b)
 	if _bytes > BUDGET:
 		purge(120)
-	if _queue.is_empty() and _queue_lo.is_empty():
+	if _idle():
 		return
 	var free: Bake = null
 	for b in _ring:
@@ -230,8 +236,9 @@ func _process(d: float) -> void:
 	# slow frames -> fewer cells next time; fast frames -> a few more
 	if d > 1.0 / 40.0: _cells_per_frame = 1
 	elif d < 1.0 / 55.0: _cells_per_frame = mini(MAX_CELLS, _cells_per_frame + 1)
-	while free.cells.size() < _cells_per_frame and not (_queue.is_empty() and _queue_lo.is_empty()):
-		var q: Array = _queue.pop_front() if not _queue.is_empty() else _queue_lo.pop_front()
+	while free.cells.size() < _cells_per_frame and not _idle():
+		var src := _queue_first if not _queue_first.is_empty() else (_queue if not _queue.is_empty() else _queue_lo)
+		var q: Array = src.pop_front()
 		var c: Combo = q[0]
 		var anim: String = q[1]
 		var i: int = q[2]

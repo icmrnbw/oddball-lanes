@@ -6,6 +6,8 @@ func build() -> void:
 	var c := scroll_column(L("Путь лиги", "League road"))
 	var best := int(Save.d.best)
 	var ri := 0
+	# opens at the first reward to claim, or else at the next one ahead
+	var focus: Control = null
 	for ai in Save.ARENAS.size():
 		var ar: Dictionary = Save.ARENAS[ai]
 		var av := UI.vbox(4)
@@ -17,8 +19,16 @@ func build() -> void:
 		c.add_child(ArenaArt.panel(ai, av, 0.35 if best >= ar.min else 0.62, 14, 10, -1.0, false))
 		var top: int = Save.ARENAS[ai + 1].min if ai + 1 < Save.ARENAS.size() else 99999
 		while ri < Save.ROAD.size() and Save.ROAD[ri].at < top:
-			c.add_child(_milestone(ri))
+			var ms := _milestone(ri)
+			c.add_child(ms)
+			if focus == null and (Save.road_claimable(ri) or best < int(Save.ROAD[ri].at)): focus = ms
 			ri += 1
+	if focus != null and keep_scroll == 0: _scroll_to.call_deferred(focus)
+
+func _scroll_to(n: Control) -> void:
+	await get_tree().process_frame
+	var sc := _scroller()
+	if sc and is_instance_valid(n): sc.scroll_vertical = maxi(0, int(n.position.y - sc.size.y * 0.35))
 
 func _milestone(i: int) -> Control:
 	var r: Dictionary = Save.ROAD[i]
@@ -40,7 +50,7 @@ func _milestone(i: int) -> Control:
 		if not res.is_empty():
 			Sfx.play("chest")
 			main.toast(reward_text(res), UI.GOLD)
-			main.go("road"))
+			_rebuild())
 	h.add_child(b)
 	p.add_child(h)
 	return p

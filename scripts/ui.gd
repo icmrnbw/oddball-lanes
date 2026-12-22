@@ -143,6 +143,35 @@ static func outlined(text: String, size: int, color: Color = CREAM) -> Label:
 	l.add_theme_constant_override("shadow_offset_x", 0)
 	return l
 
+## Red counter on the corner of a button; replaces an earlier one, 0 removes it.
+static func badge(on: Control, n: int) -> void:
+	var b: Badge = on.get_node_or_null("Badge")
+	if n <= 0:
+		if b: b.visible = false
+		return
+	if b == null:
+		b = Badge.new()
+		b.name = "Badge"
+		on.add_child(b)
+		b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		b.offset_left = -30; b.offset_right = 6; b.offset_top = -8; b.offset_bottom = 28
+	b.visible = true
+	b.n = n
+	b.queue_redraw()
+
+class Badge extends Control:
+	var n := 1
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var c := size / 2.0
+		draw_circle(c, 18.0, INK, true, -1.0, true)
+		draw_circle(c, 15.5, RIV, true, -1.0, true)
+		var s := str(n) if n < 10 else "9+"
+		var f := UI.title_font()
+		var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		draw_string(f, c + Vector2(-w / 2.0, 7), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+
 static func vbox(sep: int = 12) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", sep)

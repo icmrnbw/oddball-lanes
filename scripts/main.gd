@@ -3,6 +3,10 @@ extends Control
 
 var bg: ColorRect
 var content: Control
+var _col: VBoxContainer
+## Notch and gesture-bar insets, in UI units.
+var _safe_top := 0.0
+var _safe_bottom := 0.0
 var topbar: Control
 var navbar: Control
 var current: Control
@@ -29,6 +33,7 @@ func _ready() -> void:
 	var col := UI.vbox(0)
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(col)
+	_col = col
 	topbar = _build_topbar()
 	col.add_child(topbar)
 	content = Control.new()
@@ -95,6 +100,15 @@ func _safe_area() -> void:
 	var bottom := maxf(0.0, (win.y - safe.end.y) * k)
 	(topbar as MarginContainer).add_theme_constant_override("margin_top", int(10 + top))
 	(navbar as MarginContainer).add_theme_constant_override("margin_bottom", int(10 + bottom))
+	_safe_top = top
+	_safe_bottom = bottom
+	_inset()
+
+## Matches have no top bar or tabs to absorb the notch, so the whole column moves.
+func _inset() -> void:
+	var full := not topbar.visible
+	_col.offset_top = _safe_top if full else 0.0
+	_col.offset_bottom = -_safe_bottom if full else 0.0
 
 func _build_topbar() -> MarginContainer:
 	var h := UI.hbox(10)
@@ -193,8 +207,8 @@ func _refresh_bar() -> void:
 			if q.done and not q.claimed: n += 1
 		for i in Save.WEEK_CHESTS.size():
 			if Save.week_chest_ready(i): n += 1
-		var l: Label = _nav_buttons.quests.find_child("L", true, false)
-		l.text = Save.L("Задания", "Quests") + (" (%d)" % n if n > 0 else "")
+		UI.badge(_nav_buttons.quests, n)
+		UI.badge(_nav_buttons.units, Save.upgradable())
 
 func go(screen: String, arg = null) -> void:
 	if current:
@@ -211,6 +225,7 @@ func go(screen: String, arg = null) -> void:
 	var full := screen in ["search", "battle", "result"]
 	topbar.visible = not full
 	navbar.visible = not full
+	_inset()
 	var s: Control
 	match screen:
 		"home": s = HomeScreen.new()

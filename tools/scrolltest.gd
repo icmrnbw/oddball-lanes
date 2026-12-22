@@ -26,6 +26,8 @@ func _run() -> void:
 	Save.d.tutorial = false
 	await get_tree().create_timer(1.5).timeout
 	var main = get_tree().current_scene
+	Save.d.coins = 999
+	for q in Critters.IDS: Save.d.units[q].cards = 5
 	main.go("units")
 	await get_tree().create_timer(1.0).timeout
 	var sc: ScrollContainer = main.current.find_children("*", "ScrollContainer", true, false)[0]
